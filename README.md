@@ -108,3 +108,4 @@ Les exécutables et installateurs (`.exe`, `.msi`) seront générés dans le dos
 ## Licence
 
 Ce projet est sous licence MIT. Consultez le fichier `LICENSE` pour plus de détails.
+
