@@ -138,6 +138,14 @@ impl ServerInstaller {
 
                 Self::download_stream(app, &client, &download_url, &target_jar).await?;
             }
+            "mohist" => {
+                let _ = app.emit("installer-progress", "Downloading Mohist hybrid Forge+Paper server jar...");
+                let download_url = format!(
+                    "https://api.mohistmc.com/project/mohist/{}/builds/latest/download",
+                    mc_version
+                );
+                Self::download_stream(app, &client, &download_url, &target_jar).await?;
+            }
             "custom" => {
                 let _ = app.emit("installer-progress", "Configuring custom server instance...");
                 if let Some(src_path) = custom_jar_path {

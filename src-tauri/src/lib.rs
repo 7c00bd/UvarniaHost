@@ -19,6 +19,7 @@ pub fn run() {
             commands::versions::fetch_papermc_versions,
             commands::versions::fetch_fabric_versions,
             commands::versions::fetch_forge_versions,
+            commands::versions::fetch_mohist_versions,
             commands::process::start_server,
             commands::process::send_server_command,
             commands::process::stop_server,

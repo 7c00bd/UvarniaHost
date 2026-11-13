@@ -150,3 +150,18 @@ pub async fn fetch_forge_versions() -> Result<Vec<String>, String> {
 
     Ok(sorted)
 }
+
+#[command]
+pub async fn fetch_mohist_versions() -> Result<Vec<String>, String> {
+    // Mohist stable hybrid versions (supporting Forge + Paper mods & plugins)
+    Ok(vec![
+        "1.20.2".to_string(),
+        "1.20.1".to_string(),
+        "1.19.4".to_string(),
+        "1.19.2".to_string(),
+        "1.18.2".to_string(),
+        "1.16.5".to_string(),
+        "1.12.2".to_string(),
+        "1.7.10".to_string(),
+    ])
+}

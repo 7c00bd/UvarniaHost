@@ -3,6 +3,7 @@ import { ThemeProvider } from "./context/ThemeContext";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
 import { AnimationProvider } from "./context/AnimationContext";
 import { ServerProvider, useServers } from "./context/ServerContext";
+import { SettingsProvider } from "./context/SettingsContext";
 import { Sidebar } from "./components/layout/Sidebar";
 import { ServerHeader } from "./components/layout/ServerHeader";
 import { ConsoleTab } from "./components/dashboard/ConsoleTab";
@@ -229,9 +230,11 @@ export default function App() {
     <LanguageProvider>
       <ThemeProvider>
         <AnimationProvider>
-          <ServerProvider>
-            <MainContent />
-          </ServerProvider>
+          <SettingsProvider>
+            <ServerProvider>
+              <MainContent />
+            </ServerProvider>
+          </SettingsProvider>
         </AnimationProvider>
       </ThemeProvider>
     </LanguageProvider>

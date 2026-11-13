@@ -1,4 +1,4 @@
-export type ServerType = "paper" | "vanilla" | "fabric" | "forge" | "custom";
+export type ServerType = "paper" | "mohist" | "vanilla" | "fabric" | "forge" | "custom";
 
 export type ServerStatus = "stopped" | "starting" | "running" | "stopping" | "crashed";
 

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { X, Layers, Cpu, Server, Check, ArrowRight, Loader2, Sparkles, Box, Wrench } from "lucide-react";
-import { ServerInstance, ServerType, HostSystemMemory } from "../../types/server";
+import { X, Layers, Cpu, Server, Check, ArrowRight, Loader2, Sparkles, Box, Wrench, Puzzle } from "lucide-react";
+import { ServerInstance, ServerType } from "../../types/server";
 import { useLanguage } from "../../context/LanguageContext";
+import { useSettings } from "../../context/SettingsContext";
 
 interface CreateServerModalProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ interface MojangManifest {
 
 const FALLBACK_VERSIONS: Record<ServerType, string[]> = {
   paper: ["1.21.4", "1.21.3", "1.21.1", "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.19.4", "1.19.2", "1.18.2", "1.16.5"],
+  mohist: ["1.20.2", "1.20.1", "1.19.4", "1.19.2", "1.18.2", "1.16.5", "1.12.2", "1.7.10"],
   vanilla: ["1.21.4", "1.21.3", "1.21.1", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5", "1.12.2", "1.8.9"],
   fabric: ["1.21.4", "1.21.3", "1.21.1", "1.20.4", "1.20.2", "1.20.1", "1.19.4", "1.19.2", "1.18.2"],
   forge: ["1.20.4", "1.20.2", "1.20.1", "1.19.4", "1.19.2", "1.18.2", "1.16.5", "1.12.2", "1.7.10"],
@@ -29,6 +31,7 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
   onServerCreated,
 }) => {
   const { t } = useLanguage();
+  const { ramSafety, safeMaxRamMb } = useSettings();
   const [step, setStep] = useState<"configure" | "provisioning">("configure");
   const [serverName, setServerName] = useState("Minecraft Server");
   const [serverType, setServerType] = useState<ServerType>("paper");
@@ -36,26 +39,9 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
   const [selectedVersion, setSelectedVersion] = useState<string>("1.21.4");
   const [serverPort, setServerPort] = useState<number>(25565);
   const [customJarPath, setCustomJarPath] = useState<string>("");
-
-  const [hostRam, setHostRam] = useState<HostSystemMemory>({
-    total_ram_mb: 16384,
-    available_ram_mb: 8192,
-    recommended_server_mb: 4096,
-  });
   const [allocatedRamMb, setAllocatedRamMb] = useState<number>(4096);
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    invoke<HostSystemMemory>("get_system_ram_info")
-      .then((info) => {
-        setHostRam(info);
-        setAllocatedRamMb(info.recommended_server_mb);
-      })
-      .catch(console.error);
-  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -113,6 +99,12 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
         }
       } else if (type === "forge") {
         const versions = await invoke<string[]>("fetch_forge_versions");
+        if (versions && versions.length > 0) {
+          setVersionList(versions);
+          setSelectedVersion(versions[0]);
+        }
+      } else if (type === "mohist") {
+        const versions = await invoke<string[]>("fetch_mohist_versions");
         if (versions && versions.length > 0) {
           setVersionList(versions);
           setSelectedVersion(versions[0]);
@@ -187,11 +179,12 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
   if (!isOpen) return null;
 
   const platforms: { id: ServerType; label: string; icon: any; desc: string }[] = [
-    { id: "paper", label: "Paper", icon: Layers, desc: "High performance & plugin support" },
-    { id: "vanilla", label: "Vanilla", icon: Box, desc: "Official Mojang releases" },
-    { id: "fabric", label: "Fabric", icon: Sparkles, desc: "Lightweight modding platform" },
-    { id: "forge", label: "Forge", icon: Wrench, desc: "Classic heavy modding ecosystem" },
-    { id: "custom", label: "Personnalisé", icon: Server, desc: "Custom JAR or custom modpack" },
+    { id: "paper", label: "Paper", icon: Layers, desc: "Performances et support de plugins" },
+    { id: "mohist", label: "Mohist", icon: Puzzle, desc: "Hybride : Mods & Plugins en simultané" },
+    { id: "vanilla", label: "Vanilla", icon: Box, desc: "Version officielle Mojang pure" },
+    { id: "fabric", label: "Fabric", icon: Sparkles, desc: "Plateforme modding légère & moderne" },
+    { id: "forge", label: "Forge", icon: Wrench, desc: "Écosystème modding classique" },
+    { id: "custom", label: "Personnalisé", icon: Server, desc: "JAR personnalisé ou modpack" },
   ];
 
   return (
@@ -338,29 +331,40 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
               </div>
             )}
 
-            {/* RAM Safety Slider */}
-            <div className="pt-2 border-t border-[var(--border-color)] space-y-2">
+            {/* RAM Allocation */}
+            <div className="pt-2 border-t border-[var(--border-color)] space-y-1.5">
               <div className="flex justify-between items-center text-[11px]">
-                <span className="text-[var(--text-secondary)] flex items-center gap-1.5">
+                <span className="text-[var(--text-secondary)] flex items-center gap-1.5 font-medium">
                   <Cpu className="w-3.5 h-3.5 text-[var(--accent)]" /> {t.createModal.allocatedRam}
                 </span>
-                <span className="font-semibold text-[var(--text-primary)] font-mono">
-                  {allocatedRamMb / 1024} GB ({allocatedRamMb} MB)
+                <span className="font-semibold text-[var(--text-primary)] font-mono text-xs">
+                  {allocatedRamMb / 1024} Go ({allocatedRamMb} Mo)
                 </span>
               </div>
+
               <input
                 type="range"
                 min={1024}
-                max={Math.max(2048, hostRam.total_ram_mb - 3072)}
+                max={32768}
                 step={1024}
                 value={allocatedRamMb}
-                onChange={(e) => setAllocatedRamMb(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (ramSafety && val > safeMaxRamMb) {
+                    setAllocatedRamMb(safeMaxRamMb);
+                  } else {
+                    setAllocatedRamMb(val);
+                  }
+                }}
                 className="w-full accent-[var(--accent)] cursor-pointer"
               />
-              <div className="flex justify-between text-[10px] text-[var(--text-secondary)]">
-                <span>1 GB (Min)</span>
-                <span>Host: {Math.round(hostRam.total_ram_mb / 1024)} GB</span>
-                <span>Max Safe: {Math.round((hostRam.total_ram_mb - 3072) / 1024)} GB</span>
+
+              <div className="flex justify-between items-center text-[10px] text-[var(--text-secondary)] font-mono">
+                <span>1 Go</span>
+                <span className={ramSafety && allocatedRamMb >= safeMaxRamMb ? "text-amber-400 font-medium" : ""}>
+                  {ramSafety ? `Limite 3/4 : ${Math.round(safeMaxRamMb / 1024)} Go` : "32 Go Max débloqué"}
+                </span>
+                <span>32 Go</span>
               </div>
             </div>
 

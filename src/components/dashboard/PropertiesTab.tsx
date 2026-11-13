@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ServerInstance } from "../../types/server";
 import { useServers } from "../../context/ServerContext";
+import { useSettings } from "../../context/SettingsContext";
 
 interface PropertiesTabProps {
   server: ServerInstance;
@@ -26,6 +27,7 @@ interface PropertiesTabProps {
 
 export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
   const { updateServerConfig, reinstallServer } = useServers();
+  const { ramSafety, safeMaxRamMb } = useSettings();
 
   const [properties, setProperties] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -121,9 +123,15 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
     }
   };
 
-  // Adjust RAM by 1024 MB steps
+  // Adjust RAM by 1024 MB steps with Safety Guard
   const changeRam = (deltaMb: number) => {
-    setMaxRamMb((prev) => Math.max(1024, Math.min(32768, prev + deltaMb)));
+    setMaxRamMb((prev) => {
+      const next = prev + deltaMb;
+      if (next < 1024) return 1024;
+      if (ramSafety && next > safeMaxRamMb) return safeMaxRamMb;
+      if (next > 32768) return 32768;
+      return next;
+    });
   };
 
   // Adjust CPU Cores by 1 step
@@ -183,47 +191,65 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
             Allocated System Resources (RAM & CPU)
           </div>
 
-          {/* RAM with [-] and [+] */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
+          {/* RAM with [-] and [+] and Safety Guard */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between mb-1">
               <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                Allocated RAM (Max Memory)
+                Allocation Mémoire Vive (RAM Max)
               </label>
               <span className="text-xs font-mono font-semibold text-[var(--accent)]">
-                {(maxRamMb / 1024).toFixed(1)} GB ({maxRamMb} MB)
+                {(maxRamMb / 1024).toFixed(1)} Go ({maxRamMb} Mo)
               </span>
             </div>
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => changeRam(-1024)}
                 disabled={maxRamMb <= 1024}
                 className="flex items-center justify-center w-8 h-8 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-base)] text-[var(--text-primary)] disabled:opacity-40 transition-colors"
-                title="Decrease 1 GB"
+                title="Diminuer de 1 Go"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
               <input
                 type="range"
                 min="1024"
-                max="16384"
-                step="512"
+                max="32768"
+                step="1024"
                 value={maxRamMb}
-                onChange={(e) => setMaxRamMb(parseInt(e.target.value, 10))}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (ramSafety && val > safeMaxRamMb) {
+                    setMaxRamMb(safeMaxRamMb);
+                  } else {
+                    setMaxRamMb(val);
+                  }
+                }}
                 className="flex-1 accent-[var(--accent)] cursor-pointer"
               />
               <button
                 type="button"
                 onClick={() => changeRam(1024)}
-                disabled={maxRamMb >= 32768}
+                disabled={ramSafety ? maxRamMb >= safeMaxRamMb : maxRamMb >= 32768}
                 className="flex items-center justify-center w-8 h-8 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-base)] text-[var(--text-primary)] disabled:opacity-40 transition-colors"
-                title="Increase 1 GB"
+                title="Augmenter de 1 Go"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            <div className="flex justify-between items-center text-[10px] text-[var(--text-secondary)] font-mono">
+              <span>1 Go</span>
+              <span className={ramSafety && maxRamMb >= safeMaxRamMb ? "text-amber-400 font-medium" : ""}>
+                {ramSafety
+                  ? `Limite 3/4 : ${Math.round(safeMaxRamMb / 1024)} Go`
+                  : `32 Go Max débloqué`}
+              </span>
+              <span>32 Go</span>
+            </div>
             <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-              Passed via JVM flags <code className="font-mono text-[var(--accent)]">-Xmx{maxRamMb}M</code>.
+              Transmis au serveur via l'argument JVM <code className="font-mono text-[var(--accent)]">-Xmx{maxRamMb}M</code>.
             </p>
           </div>
 
