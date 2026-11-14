@@ -2,23 +2,27 @@ use std::collections::{HashMap, HashSet};
 use tauri::command;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct MojangManifestVersion {
     pub id: String,
     pub r#type: String,
     pub url: String,
-    pub release_time: String,
+    #[serde(rename = "releaseTime", default)]
+    pub release_time: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct MojangManifest {
+    #[serde(default)]
     pub latest: MojangLatest,
     pub versions: Vec<MojangManifestVersion>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct MojangLatest {
+    #[serde(default)]
     pub release: String,
+    #[serde(default)]
     pub snapshot: String,
 }
 

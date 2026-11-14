@@ -162,9 +162,9 @@ export const CreateWorldModal: React.FC<CreateWorldModalProps> = ({
       <div className="relative w-full max-w-2xl flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden text-xs modal-anim">
         
         {/* Titlebar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-color)] bg-[var(--bg-base)]/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-color)] bg-background/50">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/20 text-[var(--accent)]">
+            <div className="p-1.5 rounded-lg bg-accent/10 border border-accent/20 text-accent">
               <Compass className="w-4 h-4" />
             </div>
             <div>
@@ -245,8 +245,8 @@ export const CreateWorldModal: React.FC<CreateWorldModalProps> = ({
                     }}
                     className={`p-2.5 rounded-xl border flex flex-col items-start gap-1.5 text-left transition-all interactive-card relative ${
                       isSelected
-                        ? "border-[var(--accent)] ring-1 ring-[var(--accent)] bg-[var(--accent)]/10 shadow-sm"
-                        : "border-[var(--border-color)] bg-[var(--bg-base)] hover:border-[var(--accent)]/40 hover:bg-[var(--bg-subtle)]"
+                        ? "border-accent ring-1 ring-accent/50 bg-accent/10 shadow-sm"
+                        : "border-[var(--border-color)] bg-[var(--bg-base)] hover:border-accent/40 hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
@@ -377,7 +377,7 @@ export const CreateWorldModal: React.FC<CreateWorldModalProps> = ({
             </button>
 
             {showAdvanced && (
-              <div className="mt-3 space-y-3 p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)]/50 modal-anim">
+              <div className="mt-3 space-y-3 p-3.5 rounded-xl border border-[var(--border-color)] bg-background/50 modal-anim">
                 {/* Bonus Chest */}
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>

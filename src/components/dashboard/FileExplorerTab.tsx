@@ -109,7 +109,7 @@ export const FileExplorerTab: React.FC<FileExplorerTabProps> = ({ serverDirector
               }
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-xs transition-colors text-left ${
                 selectedFile && selectedFile.endsWith(entry.name)
-                  ? "bg-[var(--accent)]/10 text-[var(--accent)] font-medium"
+                  ? "bg-accent/10 text-accent font-medium"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
               }`}
             >

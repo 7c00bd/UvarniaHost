@@ -147,6 +147,12 @@ html.theme-amber,
 /* ==========================================================================
    GLOBAL BASE STYLES
    ========================================================================== */
+*,
+::before,
+::after {
+  border-color: var(--border-color);
+}
+
 body {
   background-color: var(--bg-base);
   color: var(--text-primary);
@@ -367,3 +373,44 @@ body {
 .anim-enhanced .stagger-in > *:nth-child(6) { animation: animCardPop 0.25s ease backwards 0.18s; }
 .anim-enhanced .stagger-in > *:nth-child(7) { animation: animCardPop 0.25s ease backwards 0.21s; }
 .anim-enhanced .stagger-in > *:nth-child(8) { animation: animCardPop 0.25s ease backwards 0.24s; }
+
+/* Safe fallbacks for variable opacity patterns */
+[class*="border-[var(--accent)]"] {
+  border-color: var(--accent);
+}
+[class*="border-[var(--accent)]/20"] {
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+[class*="border-[var(--accent)]/30"] {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+[class*="border-[var(--accent)]/40"] {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+[class*="border-[var(--accent)]/50"] {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+[class*="bg-[var(--accent)]/10"] {
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+[class*="bg-[var(--accent)]/20"] {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+[class*="bg-[var(--bg-base)]/50"] {
+  background-color: color-mix(in srgb, var(--bg-base) 50%, transparent);
+}
+[class*="bg-[var(--bg-base)]/60"] {
+  background-color: color-mix(in srgb, var(--bg-base) 60%, transparent);
+}
+[class*="bg-[var(--bg-base)]/40"] {
+  background-color: color-mix(in srgb, var(--bg-base) 40%, transparent);
+}
+[class*="bg-[var(--bg-subtle)]/50"] {
+  background-color: color-mix(in srgb, var(--bg-subtle) 50%, transparent);
+}
+[class*="bg-[var(--bg-subtle)]/60"] {
+  background-color: color-mix(in srgb, var(--bg-subtle) 60%, transparent);
+}
+[class*="bg-[var(--bg-subtle)]/30"] {
+  background-color: color-mix(in srgb, var(--bg-subtle) 30%, transparent);
+}

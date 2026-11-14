@@ -188,7 +188,7 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverT
                 return (
                   <div
                     key={hit.project_id}
-                    className="p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between gap-4 hover:border-[var(--accent)]/50 transition-colors"
+                    className="p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between gap-4 hover:border-accent/50 transition-colors"
                   >
                     <div className="flex items-start gap-3 truncate">
                       {hit.icon_url ? (

@@ -164,9 +164,9 @@ export const UploadWorldModal: React.FC<UploadWorldModalProps> = ({
       <div className="relative w-full max-w-xl flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden text-xs modal-anim">
         
         {/* Titlebar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-color)] bg-[var(--bg-base)]/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-color)] bg-background/50">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/20 text-[var(--accent)]">
+            <div className="p-1.5 rounded-lg bg-accent/10 border border-accent/20 text-accent">
               <Upload className="w-4 h-4" />
             </div>
             <div>

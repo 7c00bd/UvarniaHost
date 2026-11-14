@@ -252,7 +252,7 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
                       onClick={() => setServerType(p.id)}
                       className={`flex flex-col items-start p-2.5 rounded-md border text-left transition-colors ${
                         isSelected
-                          ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
+                          ? "border-accent bg-accent/10 text-accent"
                           : "border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                       }`}
                     >

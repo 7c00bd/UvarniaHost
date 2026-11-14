@@ -271,7 +271,7 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
 
         <button
           onClick={() => setShowConfirmDelete(true)}
-          className="p-2 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--danger)] hover:border-[var(--danger)]/50 rounded-md transition-colors ml-1"
+          className="p-2 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-danger hover:border-danger/50 rounded-md transition-colors ml-1"
           title={t.header.deleteServer}
         >
           <Trash2 className="w-3.5 h-3.5" />

@@ -1,3 +1,12 @@
+function withOpacity(variableName) {
+  return ({ opacityValue }) => {
+    if (opacityValue !== undefined) {
+      return `color-mix(in srgb, var(${variableName}) calc(${opacityValue} * 100%), transparent)`;
+    }
+    return `var(${variableName})`;
+  };
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -20,13 +29,21 @@ export default {
   darkMode: "class",
   theme: {
     extend: {
+      borderColor: {
+        DEFAULT: "var(--border-color)",
+      },
       colors: {
-        background: "var(--bg-base)",
-        surface: "var(--bg-surface)",
-        subtle: "var(--bg-subtle)",
-        border: "var(--border-color)",
-        accent: "var(--accent)",
-        "accent-hover": "var(--accent-hover)",
+        background: withOpacity("--bg-base"),
+        surface: withOpacity("--bg-surface"),
+        subtle: withOpacity("--bg-subtle"),
+        border: withOpacity("--border-color"),
+        accent: withOpacity("--accent"),
+        "accent-hover": withOpacity("--accent-hover"),
+        danger: withOpacity("--danger"),
+        warning: withOpacity("--warning"),
+        success: withOpacity("--success"),
+        "text-primary": withOpacity("--text-primary"),
+        "text-secondary": withOpacity("--text-secondary"),
       },
     },
   },

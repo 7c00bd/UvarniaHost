@@ -292,7 +292,7 @@ export const PlayersTab: React.FC<PlayersTabProps> = ({
             <div
               key={player.uuid || player.name}
               onClick={() => setSelectedPlayer({ uuid: player.uuid, name: player.name })}
-              className="group p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] hover:border-[var(--accent)]/40 flex items-center justify-between cursor-pointer transition-all shadow-sm"
+              className="group p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] hover:border-accent/40 flex items-center justify-between cursor-pointer transition-all shadow-sm"
             >
               {/* Left: Avatar Head + Name + UUID */}
               <div className="flex items-center gap-3.5 min-w-0">
@@ -348,7 +348,7 @@ export const PlayersTab: React.FC<PlayersTabProps> = ({
                 {activeCategory !== "all" && (
                   <button
                     onClick={(e) => handleRemoveFromList(player.name, activeCategory, e)}
-                    className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--danger)] hover:bg-[var(--danger)]/10 rounded transition-colors"
+                    className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--danger)] hover:bg-danger/10 rounded transition-colors"
                     title="Remove from list"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

@@ -76,16 +76,16 @@ export const ConsoleTab: React.FC<ConsoleTabProps> = ({ logs, onSendCommand, onC
           <div className="text-[var(--text-secondary)] italic">{t.console.noLogs}</div>
         ) : (
           filteredLogs.map((log, index) => (
-            <div key={index} className="flex items-start gap-2 hover:bg-[var(--bg-subtle)]/50 px-1 rounded">
+            <div key={index} className="flex items-start gap-2 hover:bg-subtle/50 px-1 rounded">
               <span className="text-[var(--text-secondary)] shrink-0 select-none">
                 {new Date(log.timestamp).toLocaleTimeString()}
               </span>
               <span
                 className={`shrink-0 font-semibold uppercase text-[10px] px-1 rounded select-none ${
                   log.level === "ERROR"
-                    ? "text-[var(--danger)] bg-[var(--danger)]/10"
+                    ? "text-danger bg-danger/10"
                     : log.level === "WARN"
-                    ? "text-[var(--warning)] bg-[var(--warning)]/10"
+                    ? "text-warning bg-warning/10"
                     : "text-[var(--text-secondary)]"
                 }`}
               >

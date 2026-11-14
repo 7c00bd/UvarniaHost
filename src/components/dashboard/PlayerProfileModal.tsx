@@ -175,7 +175,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
       <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl modal-anim overflow-hidden text-xs">
         
         {/* Top Header */}
-        <div className="flex items-center justify-between px-6 py-3.5 border-b border-[var(--border-color)] bg-[var(--bg-subtle)]/60">
+        <div className="flex items-center justify-between px-6 py-3.5 border-b border-[var(--border-color)] bg-subtle/60">
           <div className="flex items-center gap-3">
             <img
               src={`https://mc-heads.net/avatar/${profile?.uuid || playerName}/36`}
@@ -523,8 +523,8 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                             key={slotIdx}
                             className={`relative aspect-square rounded-md border flex items-center justify-center transition-colors ${
                               it
-                                ? "border-[var(--accent)]/40 bg-[var(--bg-surface)] text-[var(--text-primary)]"
-                                : "border-[var(--border-color)] bg-[var(--bg-subtle)]/40 text-[var(--text-secondary)]/30"
+                                ? "border-accent/40 bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                                : "border-[var(--border-color)] bg-subtle/40 text-text-secondary/30"
                             }`}
                             title={it ? `${formatItemName(it.id)} (x${it.count})` : `Slot ${slotIdx}`}
                           >
@@ -560,7 +560,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                             className={`relative aspect-square rounded-md border-2 flex items-center justify-center transition-colors ${
                               it
                                 ? "border-[var(--accent)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-                                : "border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]/30"
+                                : "border-[var(--border-color)] bg-[var(--bg-subtle)] text-text-secondary/30"
                             }`}
                             title={it ? `${formatItemName(it.id)} (x${it.count})` : `Hotbar ${slotIdx + 1}`}
                           >
@@ -713,7 +713,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
               {activeTab === "world" && (
                 <div className="p-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)] space-y-4">
                   <div className="flex items-start gap-3 p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)]">
-                    <div className="p-2 rounded-md bg-[var(--accent)]/10 text-[var(--accent)]">
+                    <div className="p-2 rounded-md bg-accent/10 text-accent">
                       <Compass className="w-4 h-4" />
                     </div>
                     <div>

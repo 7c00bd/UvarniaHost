@@ -115,7 +115,7 @@ export const RuntimesModal: React.FC<RuntimesModalProps> = ({ isOpen, onClose })
 
                   <div>
                     {rt.is_installed ? (
-                      <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[var(--success)]/10 text-[var(--success)] text-[11px] font-medium">
+                      <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-success/10 text-success text-[11px] font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Installed
                       </span>

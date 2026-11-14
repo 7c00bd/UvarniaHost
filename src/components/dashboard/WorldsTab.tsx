@@ -329,12 +329,12 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({
                 className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden shadow-sm transition-all"
               >
                 {/* World Header Bar */}
-                <div className="px-5 py-3.5 bg-[var(--bg-subtle)]/50 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3">
+                <div className="px-5 py-3.5 bg-subtle/50 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div
                       className={`p-2 rounded-lg border ${
                         world.is_active
-                          ? "bg-[var(--accent)]/10 border-[var(--accent)]/30 text-[var(--accent)]"
+                          ? "bg-accent/10 border-accent/30 text-accent"
                           : "bg-[var(--bg-base)] border-[var(--border-color)] text-[var(--text-secondary)]"
                       }`}
                     >
@@ -355,7 +355,7 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({
                           <button
                             onClick={() => handleSetActiveWorld(world.name)}
                             disabled={actionLoading !== null}
-                            className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider bg-[var(--accent)]/10 hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white border border-[var(--accent)]/30 transition-colors"
+                            className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider bg-accent/10 hover:bg-accent text-accent hover:text-white border border-accent/30 transition-colors"
                           >
                             <ArrowRight className="w-3 h-3" />
                             {t.worlds.activateWorld}
@@ -418,7 +418,7 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({
                     return (
                       <div
                         key={dim.relative_path}
-                        className="px-5 py-3 flex flex-wrap items-center justify-between gap-4 hover:bg-[var(--bg-subtle)]/30 transition-colors"
+                        className="px-5 py-3 flex flex-wrap items-center justify-between gap-4 hover:bg-subtle/30 transition-colors"
                       >
                         {/* Left: Dimension icon + name + folder + region count */}
                         <div className="flex items-center gap-3 min-w-[200px]">

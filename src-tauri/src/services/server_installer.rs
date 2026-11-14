@@ -7,12 +7,14 @@ use tauri::{AppHandle, Emitter};
 
 #[derive(Deserialize)]
 struct VersionDetail {
-    downloads: ServerDownloads,
+    #[serde(default)]
+    downloads: Option<ServerDownloads>,
 }
 
 #[derive(Deserialize)]
 struct ServerDownloads {
-    server: DownloadEntry,
+    #[serde(default)]
+    server: Option<DownloadEntry>,
 }
 
 #[derive(Deserialize)]
@@ -65,10 +67,10 @@ impl ServerInstaller {
                     .get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
                     .send()
                     .await
-                    .map_err(|e| e.to_string())?
+                    .map_err(|e| format!("Failed to fetch Mojang version manifest: {}", e))?
                     .json()
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| format!("Failed to parse Mojang manifest JSON: {}", e))?;
 
                 let version_entry = manifest
                     .versions
@@ -80,12 +82,17 @@ impl ServerInstaller {
                     .get(&version_entry.url)
                     .send()
                     .await
-                    .map_err(|e| e.to_string())?
+                    .map_err(|e| format!("Failed to fetch version package: {}", e))?
                     .json()
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| format!("Failed to parse version package JSON: {}", e))?;
 
-                Self::download_stream(app, &client, &version_detail.downloads.server.url, &target_jar).await?;
+                let server_download = version_detail
+                    .downloads
+                    .and_then(|d| d.server)
+                    .ok_or_else(|| format!("Mojang does not provide a dedicated server JAR for Minecraft version {}", mc_version))?;
+
+                Self::download_stream(app, &client, &server_download.url, &target_jar).await?;
             }
             "paper" => {
                 let _ = app.emit("installer-progress", "Resolving PaperMC latest build from Fill API...");
