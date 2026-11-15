@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   X,
@@ -17,6 +17,10 @@ import {
   Shield,
   Info,
   ChevronRight,
+  Trash2,
+  AlertTriangle,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
@@ -29,16 +33,45 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-type SettingsCategory = "system" | "appearance" | "animations" | "language" | "about";
+type SettingsCategory = "system" | "appearance" | "animations" | "language" | "about" | "uninstall";
+
+interface AppStorageUsage {
+  total_mb: number;
+  servers_mb: number;
+  runtimes_mb: number;
+  tools_mb: number;
+  cache_mb: number;
+  appdata_path: string;
+  is_installed_bundle: boolean;
+}
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const { theme, setTheme, themes } = useTheme();
   const { language, setLanguage, t } = useLanguage();
+  const isFr = language === "fr";
   const { mode: animationMode, setMode: setAnimationMode } = useAnimation();
   const { ramSafety, setRamSafety, hostRam, safeMaxRamMb } = useSettings();
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("system");
   const [testActive, setTestActive] = useState(false);
+
+  // Storage & Uninstaller state
+  const [storageUsage, setStorageUsage] = useState<AppStorageUsage | null>(null);
+  const [loadingStorage, setLoadingStorage] = useState(false);
+  const [cleaningCache, setCleaningCache] = useState(false);
+  const [cacheCleanedMessage, setCacheCleanedMessage] = useState<string | null>(null);
+  const [showUninstallModal, setShowUninstallModal] = useState(false);
+  const [uninstalling, setUninstalling] = useState(false);
+
+  useEffect(() => {
+    if (activeCategory === "uninstall") {
+      setLoadingStorage(true);
+      invoke<AppStorageUsage>("get_storage_usage")
+        .then((data) => setStorageUsage(data))
+        .catch((err) => console.error("Failed to fetch storage usage", err))
+        .finally(() => setLoadingStorage(false));
+    }
+  }, [activeCategory]);
 
   if (!isOpen) return null;
 
@@ -48,6 +81,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     } catch (err) {
       console.error("Failed to open AppData directory", err);
     }
+  };
+
+  const handleCleanCache = async () => {
+    try {
+      setCleaningCache(true);
+      const updated = await invoke<AppStorageUsage>("clean_temporary_cache");
+      setStorageUsage(updated);
+      setCacheCleanedMessage(isFr ? "Cache et fichiers temporaires nettoyés avec succès !" : "Temporary cache cleaned successfully!");
+      setTimeout(() => setCacheCleanedMessage(null), 3500);
+    } catch (err) {
+      console.error("Failed to clean cache", err);
+    } finally {
+      setCleaningCache(false);
+    }
+  };
+
+  const handleUninstall = async () => {
+    try {
+      setUninstalling(true);
+      await invoke("uninstall_application");
+    } catch (err) {
+      console.error("Failed to execute uninstallation", err);
+      setUninstalling(false);
+    }
+  };
+
+  const formatMb = (mb: number) => {
+    if (mb >= 1024) {
+      return `${(mb / 1024).toFixed(2)} Go`;
+    }
+    return `${Math.round(mb)} Mo`;
   };
 
   const handleTriggerTest = () => {
@@ -89,6 +153,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       label: "À propos",
       desc: "Moteur et versions",
       icon: Info,
+    },
+    {
+      id: "uninstall" as SettingsCategory,
+      label: isFr ? "Désinstallation" : "Uninstall",
+      desc: isFr ? "Suppression propre et traces AppData" : "Full removal & AppData traces",
+      icon: Trash2,
+      danger: true,
     },
   ];
 
@@ -157,18 +228,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             {categories.map((cat) => {
               const Icon = cat.icon;
               const isActive = activeCategory === cat.id;
+              const isDanger = (cat as any).danger;
               return (
                 <button
                   key={cat.id}
                   onClick={() => setActiveCategory(cat.id)}
                   className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-all group ${
                     isActive
-                      ? "bg-[var(--accent)] text-white shadow-md font-semibold"
+                      ? isDanger
+                        ? "bg-rose-600 text-white shadow-md font-semibold"
+                        : "bg-[var(--accent)] text-white shadow-md font-semibold"
+                      : isDanger
+                      ? "text-rose-400/90 hover:text-rose-300 hover:bg-rose-500/10"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-[var(--accent)]"}`} />
+                    <Icon className={`w-4 h-4 shrink-0 ${
+                      isActive ? "text-white" : isDanger ? "text-rose-400" : "text-[var(--accent)]"
+                    }`} />
                     <div className="truncate">
                       <div className="text-xs truncate">{cat.label}</div>
                       <div className={`text-[10px] truncate ${isActive ? "text-white/80" : "text-[var(--text-secondary)]"}`}>
@@ -511,6 +589,158 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 </div>
               </div>
             )}
+
+            {/* TAB 6: DÉSINSTALLATION & NETTOYAGE */}
+            {activeCategory === "uninstall" && (
+              <div className="space-y-5">
+                <div>
+                  <h4 className="font-bold text-sm text-text-primary">
+                    {isFr ? "Désinstallation & Nettoyage des Données" : "Uninstallation & Storage Cleanup"}
+                  </h4>
+                  <p className="text-[11px] text-text-secondary mt-0.5">
+                    {isFr
+                      ? "Visualisez l'espace disque consommé par vos serveurs et effectuez une désinstallation propre sans laisser de traces résiduelles."
+                      : "Review storage usage by your servers and run a clean uninstallation leaving zero residual traces."}
+                  </p>
+                </div>
+
+                {/* Storage breakdown card */}
+                <div className="p-4 rounded-xl border border-border bg-base space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5 font-bold text-xs text-text-primary">
+                      <HardDrive className="w-4 h-4 text-accent" />
+                      <span>{isFr ? "Espace Disque Utilisé dans AppData" : "Disk Space Used in AppData"}</span>
+                    </div>
+                    {loadingStorage ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                    ) : (
+                      <span className="font-mono font-bold text-xs text-accent">
+                        {storageUsage ? formatMb(storageUsage.total_mb) : "..."}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="p-3 rounded-lg bg-surface border border-border space-y-1">
+                      <div className="text-[10px] text-text-secondary font-medium">
+                        {isFr ? "Serveurs & Mondes" : "Servers & Worlds"}
+                      </div>
+                      <div className="font-mono font-bold text-xs text-text-primary">
+                        {storageUsage ? formatMb(storageUsage.servers_mb) : "..."}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface border border-border space-y-1">
+                      <div className="text-[10px] text-text-secondary font-medium">
+                        {isFr ? "Runtimes Java" : "Java Runtimes"}
+                      </div>
+                      <div className="font-mono font-bold text-xs text-text-primary">
+                        {storageUsage ? formatMb(storageUsage.runtimes_mb) : "..."}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface border border-border space-y-1">
+                      <div className="text-[10px] text-text-secondary font-medium">
+                        {isFr ? "Outils & Playit" : "Tools & Playit"}
+                      </div>
+                      <div className="font-mono font-bold text-xs text-text-primary">
+                        {storageUsage ? formatMb(storageUsage.tools_mb) : "..."}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface border border-border space-y-1">
+                      <div className="text-[10px] text-text-secondary font-medium">
+                        {isFr ? "Cache Local" : "Local Cache"}
+                      </div>
+                      <div className="font-mono font-bold text-xs text-text-primary">
+                        {storageUsage ? formatMb(storageUsage.cache_mb) : "..."}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-text-secondary">
+                    <div className="flex items-center gap-1.5 truncate max-w-md font-mono text-[10px]">
+                      <span>AppData :</span>
+                      <span className="text-text-primary truncate">{storageUsage?.appdata_path}</span>
+                    </div>
+                    <button
+                      onClick={handleOpenFolder}
+                      className="flex items-center gap-1 text-accent hover:underline shrink-0 text-xs font-medium"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      {isFr ? "Ouvrir le dossier" : "Open Folder"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Nettoyage du cache */}
+                <div className="p-4 rounded-xl border border-border bg-base space-y-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="font-bold text-xs text-text-primary flex items-center gap-2">
+                        <RefreshCw className="w-4 h-4 text-accent" />
+                        {isFr ? "Nettoyer les fichiers temporaires et le cache" : "Clean Temporary Cache"}
+                      </div>
+                      <p className="text-[11px] text-text-secondary mt-1 leading-relaxed">
+                        {isFr
+                          ? "Supprime les caches locaux et temporaires pour libérer de l'espace sans toucher à vos serveurs ni vos sauvegardes de mondes."
+                          : "Deletes local caches and temporary files to free up disk space without affecting your Minecraft servers or worlds."}
+                      </p>
+                    </div>
+                    <button
+                      onClick={handleCleanCache}
+                      disabled={cleaningCache}
+                      className="px-3.5 py-2 rounded-lg border border-border bg-subtle hover:bg-surface text-text-primary text-xs font-medium transition-colors shrink-0 flex items-center gap-1.5"
+                    >
+                      {cleaningCache ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      {isFr ? "Nettoyer le cache" : "Clean Cache"}
+                    </button>
+                  </div>
+
+                  {cacheCleanedMessage && (
+                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>{cacheCleanedMessage}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Zone de danger : Désinstallation complète */}
+                <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/5 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 shrink-0">
+                      <Trash2 className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="font-bold text-xs text-rose-400">
+                        {isFr ? "Désinstallation Complète d'UvarniaHost (Clean Wipe)" : "Complete Uninstallation (Clean Wipe)"}
+                      </div>
+                      <p className="text-[11px] text-text-secondary leading-relaxed">
+                        {isFr
+                          ? "Supprime définitivement l'ensemble des données créées par le logiciel pour une désinstallation propre à 100% sans laisser aucun résidu :"
+                          : "Permanently removes all data created by the software for a 100% clean uninstallation without leaving any residues:"}
+                      </p>
+                      <ul className="text-[11px] text-text-secondary list-disc list-inside space-y-0.5 pt-0.5">
+                        <li>{isFr ? "Tous les serveurs et mondes Minecraft dans AppData" : "All Minecraft servers and worlds in AppData"}</li>
+                        <li>{isFr ? "Tous les runtimes Java téléchargés (Java 8, 17, 21...)" : "All downloaded Java runtimes (Java 8, 17, 21...)"}</li>
+                        <li>{isFr ? "L'agent de tunneling Playit et ses configurations" : "Playit tunneling agent and configs"}</li>
+                        <li>{isFr ? "Tous les caches, données locales et profils Webview2" : "All caches, local storage, and Webview2 profiles"}</li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-rose-500/20 flex justify-end">
+                    <button
+                      onClick={() => setShowUninstallModal(true)}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-sm"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {isFr ? "Désinstaller complètement le logiciel" : "Completely Uninstall Application"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -523,6 +753,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             {t.settings.done}
           </button>
         </div>
+
+        {/* Modal de confirmation de désinstallation */}
+        {showUninstallModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+            <div className="w-full max-w-md p-6 rounded-2xl border border-rose-500/30 bg-surface shadow-2xl space-y-4 modal-anim text-xs">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 shrink-0">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-text-primary">
+                    {isFr ? "Confirmer la désinstallation complète" : "Confirm Full Uninstallation"}
+                  </h4>
+                  <p className="text-[11px] text-rose-400 font-medium">
+                    {isFr ? "Action irréversible · Suppression définitive" : "Irreversible action · Permanent deletion"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-base border border-border text-[11px] text-text-secondary leading-relaxed space-y-2">
+                <p>
+                  {isFr
+                    ? "En confirmant, UvarniaHost va se fermer immédiatement et lancer un processus de suppression propre en arrière-plan."
+                    : "By confirming, UvarniaHost will immediately close and execute a clean background wipe."}
+                </p>
+                <p className="text-text-primary font-semibold">
+                  {isFr
+                    ? "Tous vos serveurs, mondes, runtimes et fichiers de configuration dans AppData seront définitivement effacés."
+                    : "All your servers, worlds, runtimes, and AppData config files will be permanently deleted."}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUninstallModal(false)}
+                  disabled={uninstalling}
+                  className="px-4 py-2 rounded-lg border border-border bg-subtle hover:bg-base text-text-secondary hover:text-text-primary transition-colors text-xs font-medium"
+                >
+                  {isFr ? "Annuler" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUninstall}
+                  disabled={uninstalling}
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-md disabled:opacity-50"
+                >
+                  {uninstalling ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{isFr ? "Désinstallation en cours..." : "Uninstalling..."}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-4 h-4" />
+                      <span>{isFr ? "Oui, tout supprimer et désinstaller" : "Yes, Wipe Everything & Uninstall"}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -153,6 +153,14 @@ html.theme-amber,
   border-color: var(--border-color);
 }
 
+input,
+textarea,
+select {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
 body {
   background-color: var(--bg-base);
   color: var(--text-primary);

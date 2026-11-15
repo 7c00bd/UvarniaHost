@@ -372,7 +372,7 @@ export const NetworkTab: React.FC<NetworkTabProps> = ({ serverPort }) => {
                 type="text"
                 readOnly
                 value={playitStatus.tunnel_address}
-                className="flex-1 min-w-[280px] px-3.5 py-2 font-mono text-xs font-bold bg-base border border-emerald-500/40 rounded-lg text-emerald-300 outline-none select-all"
+                className="flex-1 min-w-[280px] px-3.5 py-2 font-mono text-xs font-bold bg-subtle border border-emerald-500/40 rounded-lg text-emerald-300 outline-none select-all"
               />
               <button
                 onClick={() => copyToClipboard(playitStatus.tunnel_address!, "tunnel")}
@@ -485,7 +485,7 @@ export const NetworkTab: React.FC<NetworkTabProps> = ({ serverPort }) => {
             type="text"
             readOnly
             value={`${localIp}:${serverPort}`}
-            className="w-72 px-3.5 py-1.5 font-mono text-xs bg-base border border-border rounded-lg text-text-primary outline-none select-all"
+            className="w-72 px-3.5 py-1.5 font-mono text-xs bg-subtle border border-border rounded-lg text-text-primary outline-none select-all"
           />
           <button
             onClick={() => copyToClipboard(`${localIp}:${serverPort}`, "lan")}

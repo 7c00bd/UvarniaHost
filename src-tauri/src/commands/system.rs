@@ -114,3 +114,128 @@ pub async fn install_specific_runtime(app: AppHandle, version: u32) -> Result<St
     let path = runtime_mgr.ensure_java_runtime(&app, version).await?;
     Ok(path.to_string_lossy().to_string())
 }
+
+#[derive(Serialize)]
+pub struct AppStorageUsage {
+    pub total_mb: f64,
+    pub servers_mb: f64,
+    pub runtimes_mb: f64,
+    pub tools_mb: f64,
+    pub cache_mb: f64,
+    pub appdata_path: String,
+    pub is_installed_bundle: bool,
+}
+
+fn get_dir_size_bytes(path: &std::path::Path) -> u64 {
+    if !path.exists() {
+        return 0;
+    }
+    let mut size = 0;
+    if let Ok(entries) = fs::read_dir(path) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                size += get_dir_size_bytes(&p);
+            } else if let Ok(meta) = entry.metadata() {
+                size += meta.len();
+            }
+        }
+    }
+    size
+}
+
+#[command]
+pub fn get_storage_usage() -> Result<AppStorageUsage, String> {
+    let appdata = dirs::data_dir()
+        .ok_or_else(|| "Could not locate AppData directory".to_string())?
+        .join("MinecraftServerManager");
+
+    let servers_bytes = get_dir_size_bytes(&appdata.join("servers"));
+    let runtimes_bytes = get_dir_size_bytes(&appdata.join("runtimes"));
+    let tools_bytes = get_dir_size_bytes(&appdata.join("tools"));
+
+    let mut cache_bytes = 0u64;
+    if let Some(local_dir) = dirs::data_local_dir() {
+        cache_bytes += get_dir_size_bytes(&local_dir.join("com.uvarniahost.desktop"));
+        cache_bytes += get_dir_size_bytes(&local_dir.join("com.uvarniahost.app"));
+    }
+
+    let total_bytes = servers_bytes + runtimes_bytes + tools_bytes + cache_bytes;
+
+    let is_installed = if let Some(local_dir) = dirs::data_local_dir() {
+        local_dir.join("Programs/UvarniaHost/Uninstall UvarniaHost.exe").exists()
+    } else {
+        false
+    };
+
+    Ok(AppStorageUsage {
+        total_mb: (total_bytes as f64) / 1024.0 / 1024.0,
+        servers_mb: (servers_bytes as f64) / 1024.0 / 1024.0,
+        runtimes_mb: (runtimes_bytes as f64) / 1024.0 / 1024.0,
+        tools_mb: (tools_bytes as f64) / 1024.0 / 1024.0,
+        cache_mb: (cache_bytes as f64) / 1024.0 / 1024.0,
+        appdata_path: appdata.to_string_lossy().to_string(),
+        is_installed_bundle: is_installed,
+    })
+}
+
+#[command]
+pub fn clean_temporary_cache() -> Result<AppStorageUsage, String> {
+    if let Some(local_dir) = dirs::data_local_dir() {
+        let _ = fs::remove_dir_all(local_dir.join("com.uvarniahost.desktop"));
+        let _ = fs::remove_dir_all(local_dir.join("com.uvarniahost.app"));
+    }
+    get_storage_usage()
+}
+
+#[command]
+pub async fn uninstall_application(app: AppHandle) -> Result<(), String> {
+    let appdata = dirs::data_dir()
+        .ok_or_else(|| "Could not locate AppData directory".to_string())?
+        .join("MinecraftServerManager");
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+
+        let local_data = dirs::data_local_dir()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let appdata_str = appdata.to_string_lossy().to_string();
+
+        let bat_content = format!(
+            r#"@echo off
+timeout /t 2 /nobreak > NUL
+taskkill /F /IM "playit.exe" > NUL 2>&1
+if exist "{appdata_str}" rmdir /s /q "{appdata_str}"
+if exist "{local_data}\com.uvarniahost.desktop" rmdir /s /q "{local_data}\com.uvarniahost.desktop"
+if exist "{local_data}\com.uvarniahost.app" rmdir /s /q "{local_data}\com.uvarniahost.app"
+if exist "{local_data}\Programs\UvarniaHost\Uninstall UvarniaHost.exe" (
+    start "" "{local_data}\Programs\UvarniaHost\Uninstall UvarniaHost.exe" /S
+)
+powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('UvarniaHost et toutes ses donnees (serveurs, runtimes, caches AppData) ont ete supprimes avec succes de votre ordinateur.', 'UvarniaHost - Desinstallation terminee', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)"
+del "%~f0"
+"#
+        );
+
+        let temp_bat = std::env::temp_dir().join("uvarnia_uninstall.bat");
+        fs::write(&temp_bat, bat_content).map_err(|e| e.to_string())?;
+
+        let mut cmd = std::process::Command::new("cmd.exe");
+        cmd.arg("/C").arg(&temp_bat);
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        cmd.spawn().map_err(|e| e.to_string())?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = fs::remove_dir_all(&appdata);
+        if let Some(local_dir) = dirs::data_local_dir() {
+            let _ = fs::remove_dir_all(local_dir.join("com.uvarniahost.desktop"));
+            let _ = fs::remove_dir_all(local_dir.join("com.uvarniahost.app"));
+        }
+    }
+
+    app.exit(0);
+    Ok(())
+}

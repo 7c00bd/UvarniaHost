@@ -34,6 +34,7 @@ export default {
       },
       colors: {
         background: withOpacity("--bg-base"),
+        base: withOpacity("--bg-base"),
         surface: withOpacity("--bg-surface"),
         subtle: withOpacity("--bg-subtle"),
         border: withOpacity("--border-color"),
