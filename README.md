@@ -1,111 +1,133 @@
-# UvarniaHost
+# UvarniaHost ⚡
 
-> Gestionnaire moderne, ultra-rapide et sécurisé de serveurs Minecraft pour Windows et Linux, propulsé par **Tauri v2**, **Rust**, **React 18** et **Tailwind CSS**.
+[![GitHub Repo](https://img.shields.io/badge/GitHub-7c00bd%2FUvarniaHost-181717?logo=github&logoColor=white)](https://github.com/7c00bd/UvarniaHost)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows_10%2F11-0078D6?logo=windows&logoColor=white)](https://github.com/7c00bd/UvarniaHost)
+[![Linux Edition Available](https://img.shields.io/badge/Linux_Edition-UvarniaHost--Linux-FCC624?logo=linux&logoColor=black)](https://github.com/7c00bd/UvarniaHost-Linux)
+![Tauri v2](https://img.shields.io/badge/Tauri-v2.0-24C8D5?logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-2021-DEA584?logo=rust&logoColor=black)
+![React 18](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-06B6D4?logo=tailwindcss&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
+
+> **UvarniaHost** est un gestionnaire et hébergeur desktop de serveurs Minecraft local ultra-rapide, moderne et sécurisé, propulsé par **Tauri v2**, **Rust**, **React 18** et **Tailwind CSS**. Conçu pour éliminer la lourdeur d'Electron et offrir une expérience SaaS digne des meilleurs panels professionnels (Pterodactyl, Aternos, Exaroton) directement sur votre PC.
 
 ---
 
-## Vue d'ensemble
+## 🧭 Éditions Disponibles
 
-**UvarniaHost** est une application desktop de nouvelle génération conçue pour simplifier le déploiement, la configuration et l'administration avancée de serveurs Minecraft (Paper, Purpur, Spigot, Vanilla). Doté d'un backend Rust hautement optimisé et d'une interface utilisateur SaaS moderne, UvarniaHost offre des performances natives sans la lourdeur d'Electron.
+| Plateforme | Dépôt Officiel | Formats Installateurs |
+| :--- | :--- | :--- |
+| **Windows (x64)** | [7c00bd/UvarniaHost](https://github.com/7c00bd/UvarniaHost) *(Ce dépôt)* | `.exe` (NSIS Setup), `.msi` (Windows Installer) |
+| **Linux (x64 / ARM)** | [7c00bd/UvarniaHost-Linux](https://github.com/7c00bd/UvarniaHost-Linux) | `.deb` (Debian/Ubuntu), `.AppImage`, Docker |
 
 ---
 
-## Fonctionnalités Principales
+## ✨ Fonctionnalités Majeures
 
-### 1. Gestion Multi-Serveurs et Cycle de Vie
-- Création et déploiement instantané d'instances Minecraft (Paper, Spigot, Vanilla).
-- Démarrage, arrêt gracieux et **arrêt forcé** (`force stop`) via gestion directe des processus système en Rust.
-- Téléchargement et isolation automatique des runtimes Java adaptés (Java 8, 17, 21, 25+).
-- Intégration réseau et tunnels pour jeu en ligne sans ouverture de ports (Playit.gg / Ngrok).
+### 1. 🚀 Gestion Complète du Cycle de Vie des Serveurs
+- **Tous les moteurs Minecraft supportés** : Paper, Purpur, Spigot, Vanilla, Fabric, Forge, NeoForge (de la version 1.0 aux toutes dernières snapshots).
+- **Gestionnaire OpenJDK Automatisé** : Détecte et installe à la volée la version exacte de Java requise (Java 8, 11, 16, 17, 21 ou 25+) via l'API Adoptium Temurin sans perturber votre système.
+- **Contrôle Réactif des Processus** : Démarrage asynchrone, arrêt doux (`stop`), ou arrêt forcé instantané avec purge préventive des processus orphelins (zombies) et nettoyage du verrou `session.lock`.
+- **Surveillance Matérielle en Temps Réel** : Consommation CPU, mémoire vive dédiée et ping natif du protocole Minecraft pour suivre la latence et les joueurs connectés.
 
-### 2. Gestion Avancée des Mondes et Dimensions
-- **Séparation complète des dimensions** : Cartes et statistiques dédiées pour l'**Overworld**, le **Nether** et **The End**.
-- **Actions par dimension** :
-  - Téléchargement et export au format ZIP pour chaque dimension individuellement.
-  - Remplacement et téléversement direct de dimensions.
-  - Réinitialisation sélective (`reset dimension`) : purge des chunks et entités (`region/`, `poi/`, `entities/`) pour régénérer le Nether ou l'End sans toucher à l'Overworld.
-  - Accès direct au dossier des régions dans l'explorateur.
-- **Générateur de mondes personnalisés** :
-  - Types supportés : Normal, Extra-Plat, Monde Vide (The Void), Grands Biomes, Amplifié, Monde Nether, Monde de l'End, Biome Unique.
-  - Options avancées : coffre bonus au spawn, apparitions sélectives (monstres, animaux, PNJs), distance de vue, et paramètres de générateur (`generator-settings`).
+### 2. 🌍 Gestionnaire Avancé des Mondes & Dimensions
+- **Séparation par dimension** : Panneaux d'administration distincts pour l'**Overworld**, le **Nether** et **The End**.
+- **Actions individuelles par dimension** :
+  - Sauvegarde et export au format `.zip` dimension par dimension.
+  - Réinitialisation sélective : purge des chunks et entités (`region/`, `poi/`, `entities/`) pour régénérer le Nether ou l'End sans toucher à vos constructions Overworld.
+  - Remplacement direct et importation de dossiers ou d'archives.
+  - Bouton d'accès direct au dossier dans l'Explorateur de fichiers.
+- **Générateur de Mondes Avancé** :
+  - Types : Normal, Extra-Plat, Monde Vide (*The Void*), Grands Biomes, Amplifié, Nether, End, Biome Unique.
+  - Paramètres personnalisables : apparition des mobs/animaux, coffre bonus, distance de vue, graine (*seed*).
 
-### 3. Gestionnaire de Joueurs & Profils 3D
+### 3. 👤 Inspection des Joueurs & Profils 3D
 - Visualisation interactive du skin du joueur en 3D.
-- Inspection en temps réel des statistiques NBT : vie, nourriture, inventaire complet, coffre du Nether.
-- Statistiques de jeu détaillées : blocs minés, distance parcourue, temps de jeu, coordonnées et point de réapparition (lit).
-- Gestion intuitive des opérateurs, de la liste blanche (`whitelist`) et des bannissements.
+- Décodage natif haute performance des fichiers NBT (`fastnbt`) : inventaire complet, barre de raccourcis, armure, coffre de l'Ender, points de vie et niveau de faim.
+- Statistiques précises : temps de jeu, coordonnées exactes, point de respawn, blocs minés.
+- Gestion intuitive des rôles : Opérateurs (OP niveaux 1 à 4), Liste Blanche (*Whitelist*) et Bannissements avec motifs.
 
-### 4. Console et Éditeur de Propriétés
-- Console interactive temps réel avec coloration syntaxique des logs et recherche intégrée.
-- Éditeur complet de `server.properties` : mode de jeu, difficulté, mode en ligne (cracké), protection du spawn, distance d'affichage, packs de ressources obligatoires.
+### 4. 🌐 Tunneling Zero-Config & Réseau (Playit.gg)
+- **Accès public en un clic** : Intégration de l'agent `playit-cli` en arrière-plan générant une adresse publique (ex: `xyz.joinmc.link`) sans ouvrir aucun port sur votre box internet.
+- **Détection IP Locale** : Affiche automatiquement votre adresse IP LAN pour le jeu en réseau local.
 
-### 5. Internationalisation et Personnalisation
-- **Support complet de 7 langues** : Français, Anglais, Espagnol, Italien, Allemand, Russe, Arabe (avec prise en charge de la disposition RTL).
-- **8 thèmes graphiques intégrés** : Sombre, Clair, Émeraude, Rose, Violet, Bleu, Rouge, Orange.
-- **Contrôle des animations** : 3 modes configurables (Désactivé, Standard, Poussé).
+### 5. 🧩 Marketplace de Plugins & Fichiers
+- Navigateur et installateur de plugins intégrant les API **Modrinth** et **Hangar**.
+- Explorateur de fichiers complet avec éditeur de texte intégré pour `.properties`, `.yml` et `.json`.
+- Formulaire visuel intuitif pour éditer `server.properties` (Gamemode, Difficulté, PvP, Online Mode / Cracké, Port, MOTD).
+
+### 6. 🎨 Système de Thèmes & Personnalisation
+- **8 Thèmes Colorés** : Dark Zinc (défaut), Light Slate, Emerald, Rose, Violet, Blue, Crimson, Sunset Orange.
+- **Support Multilingue Intégral (7 Langues)** : Français, Anglais, Espagnol, Italien, Allemand, Russe, et Arabe (avec affichage RTL).
+- **Moteur d'Animations Ajustable** : Désactivé (performances maximales), Standard ou Poussé.
+
+### 7. 🧹 Gestion du Stockage & Désinstallation Propre
+- Calcul en temps réel de l'espace disque occupé dans `%APPDATA%/MinecraftServerManager`.
+- Nettoyage en un clic des caches temporaires.
+- Programme de désinstallation complète garantissant 0 trace résiduelle dans le système.
 
 ---
 
-## Architecture Technique
+## 🏛️ Architecture Technique
 
-```
+```text
 UvarniaHost/
-├── src/                        # Interface utilisateur React 18 & TypeScript
-│   ├── components/             # Composants modulaires (Dashboard, Modals, Layout)
-│   ├── context/                # Contextes globaux (Thème, Langue, Serveur, Animations)
-│   ├── i18n/                   # Traductions complètes (7 langues)
-│   └── types/                  # Définitions TypeScript partagées
+├── src/                        # Frontend React 18 + TypeScript + Vite + Tailwind CSS
+│   ├── components/
+│   │   ├── dashboard/          # Onglets Console, Fichiers, Joueurs, Plugins, Propriétés, Mondes, Réseau
+│   │   ├── layout/             # Sidebar latérale et ServerHeader
+│   │   └── modals/             # Modales de création, profils, runtimes et paramètres
+│   ├── context/                # Contextes React (Theme, Language, Server, Animations, Settings)
+│   ├── i18n/                   # Traductions (ar, de, en, es, fr, it, ru)
+│   └── types/                  # Modèles de données TypeScript
 │
 ├── src-tauri/                  # Backend natif Rust (Tauri v2)
-│   ├── src/
-│   │   ├── commands/           # Commandes IPC (mondes, joueurs, métriques, processus)
-│   │   ├── services/           # Gestionnaires de processus, NBT, téléchargements
-│   │   └── lib.rs              # Configuration et enregistrement des endpoints Tauri
-│   ├── Cargo.toml              # Dépendances Rust (fastnbt, flate2, reqwest, tauri)
-│   └── tauri.conf.json         # Configuration de la fenêtre et permissions système
+│   ├── Cargo.toml              # Dépendances Rust (fastnbt, tokio, reqwest, sysinfo, flate2, tar, zip)
+│   ├── tauri.conf.json         # Définition de la fenêtre, sécurité et packaging (NSIS, MSI)
+│   └── src/
+│       ├── main.rs             # Point d'entrée binaire
+│       ├── lib.rs              # Enregistrement des commandes Tauri IPC
+│       ├── commands/           # Endpoints IPC (système, fichiers, monde, processus, réseau, plugins)
+│       └── services/           # Logique métier (ProcessManager, RuntimeManager, ServerInstaller, Metrics)
 │
-├── .gitignore                  # Exclusion des artefacts de build (~13 Go target, dist, node_modules)
-└── package.json                # Dépendances frontend et scripts
+├── .gitignore                  # Protection contre le commit des artefacts de build (~13 Go)
+└── package.json                # Dépendances Node.js et commandes de build
 ```
 
 ---
 
-## Prérequis
+## 💻 Installation & Développement (Windows)
 
-- [Node.js](https://nodejs.org/) (version 18 ou supérieure)
-- [Rust & Cargo](https://rustup.rs/) (version stable récente)
-- Build Tools C++ pour Windows (Visual Studio Build Tools)
-- Java Runtime Environment (pour l'exécution des serveurs Minecraft)
+### Prérequis
+- [Node.js 18+](https://nodejs.org/)
+- [Rust & Cargo](https://rustup.rs/)
+- [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
----
+### Commandes
 
-## Installation et Développement
-
-### 1. Cloner le dépôt
 ```bash
-git clone https://github.com/<votre-utilisateur>/UvarniaHost.git
+# 1. Cloner le dépôt
+git clone https://github.com/7c00bd/UvarniaHost.git
 cd UvarniaHost
-```
 
-### 2. Installer les dépendances frontend
-```bash
+# 2. Installer les dépendances NPM
 npm install
-```
 
-### 3. Lancer l'environnement de développement (Tauri + Vite)
-```bash
+# 3. Lancer en mode développement (Rechargement à chaud Vite + Tauri)
 npm run tauri dev
-```
 
-### 4. Compiler l'application pour la production
-```bash
+# 4. Compiler la version de production (NSIS .exe et .msi)
 npm run tauri build
 ```
-Les exécutables et installateurs (`.exe`, `.msi`) seront générés dans le dossier `src-tauri/target/release/bundle/`.
+
+Les installateurs finaux générés se trouveront dans :
+- `src-tauri/target/release/bundle/nsis/UvarniaHost_0.1.0_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/UvarniaHost_0.1.0_x64_en-US.msi`
 
 ---
 
-## Licence
+## 📄 Licence
 
-Ce projet est sous licence MIT. Consultez le fichier `LICENSE` pour plus de détails.
-
+Distribué sous licence **MIT**. Voir le fichier `LICENSE` pour plus d'informations.
+Développé avec passion pour la communauté Minecraft.
