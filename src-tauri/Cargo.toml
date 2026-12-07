@@ -2,6 +2,8 @@
 name = "uvarniahost"
 version = "0.1.0"
 description = "High-performance local Minecraft server host and manager"
+license = "MIT"
+repository = "https://github.com/7c00bd/UvarniaHost"
 edition = "2021"
 
 [lib]

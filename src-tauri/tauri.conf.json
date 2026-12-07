@@ -31,6 +31,8 @@
     "publisher": "UvarniaHost",
     "homepage": "https://github.com/7c00bd/UvarniaHost",
     "copyright": "Copyright © 2026 UvarniaHost",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
     "category": "Game",
     "shortDescription": "UvarniaHost - Local Minecraft Server Host & Manager",
     "longDescription": "Modern desktop application to host, manage, and configure Minecraft servers locally on Windows with automated Java runtimes, zero-configuration Playit.gg tunneling, world management, and live metrics.",
