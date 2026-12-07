@@ -4,6 +4,7 @@ import {
   Play,
   Square,
   Power,
+  MoreHorizontal,
   RotateCw,
   Cpu,
   HardDrive,
@@ -38,6 +39,17 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
 }) => {
   const { t } = useLanguage();
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+  const actions = React.useRef<HTMLDetailsElement>(null);
+  const [slowStop, setSlowStop] = useState(false);
+
+  useEffect(() => {
+    if (actions.current) actions.current.open = false;
+    setSlowStop(false);
+    if (server.status !== "stopping") return;
+    const timer = window.setTimeout(() => setSlowStop(true), 10000);
+    return () => window.clearTimeout(timer);
+  }, [server.id, server.status]);
+
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(server.name);
   const [metrics, setMetrics] = useState<ServerLiveMetrics>({
@@ -127,14 +139,14 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
               <button
                 onClick={handleSaveRename}
                 className="p-1 rounded hover:bg-[var(--bg-subtle)] text-[var(--success)]"
-                title="Save name"
+                title={t.common.save}
               >
                 <Check className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={handleCancelRename}
                 className="p-1 rounded hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                title="Cancel"
+                title={t.common.cancel}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -145,7 +157,7 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
               <button
                 onClick={() => setIsEditingName(true)}
                 className="opacity-0 group-hover:opacity-100 p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded transition-opacity"
-                title="Rename Server"
+                title={t.header.renameServer}
               >
                 <Edit2 className="w-3 h-3" />
               </button>
@@ -241,21 +253,23 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
               onClick={onStop}
               disabled={server.status === "stopping"}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition-colors disabled:opacity-50"
-              title="Graceful Stop"
+              title={t.header.stop}
             >
               <Square className="w-3.5 h-3.5" />
               {server.status === "stopping" ? t.header.stopping : t.header.stop}
             </button>
 
-            {/* Force Stop / Kill */}
+            {server.status === "stopping" && slowStop && (
             <button
               onClick={onForceStop}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--danger)] hover:bg-rose-700 text-white text-xs font-medium transition-colors"
-              title="Force terminate process"
+              title={t.header.forceStop}
             >
               <Power className="w-3.5 h-3.5" />
               {t.header.forceStop}
             </button>
+
+            )}
 
             {server.status === "running" && (
               <button
@@ -269,13 +283,33 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
           </>
         )}
 
-        <button
-          onClick={() => setShowConfirmDelete(true)}
-          className="p-2 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-danger hover:border-danger/50 rounded-md transition-colors ml-1"
-          title={t.header.deleteServer}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        <details ref={actions} className="relative"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}>
+          <summary title={t.header.moreActions} aria-label={t.header.moreActions}
+            className="list-none cursor-pointer rounded-md border border-[var(--border-color)] p-2 hover:bg-[var(--bg-subtle)]">
+            <MoreHorizontal className="w-4 h-4" />
+          </summary>
+          <div className="absolute end-0 top-full z-40 mt-1 min-w-max rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] p-1 shadow-lg">
+            {server.status !== "stopped" && (
+              <button onClick={() => { if (actions.current) actions.current.open = false; onForceStop(); }}
+                className="flex w-full items-center gap-2 rounded px-3 py-2 text-xs hover:bg-[var(--bg-subtle)]">
+                <Power className="h-4 w-4" /> {t.header.forceStop}
+              </button>
+            )}
+            <button onClick={() => { if (actions.current) actions.current.open = false; setShowConfirmDelete(true); }}
+              className="flex w-full items-center gap-2 rounded px-3 py-2 text-xs text-[var(--danger)] hover:bg-[var(--bg-subtle)]">
+              <Trash2 className="h-4 w-4" /> {t.header.deleteServer}
+            </button>
+          </div>
+        </details>
       </div>
 
       {showConfirmDelete && (
@@ -283,17 +317,17 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
           <div className="w-96 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--danger)]">
               <Trash2 className="w-4 h-4" />
-              Delete Server Instance
+              {t.header.deleteServer}
             </div>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Are you sure you want to delete <span className="text-[var(--text-primary)] font-semibold font-mono">{server.name}</span>? This permanently removes the server directory, worlds, player data, and configurations.
+              <span className="text-[var(--text-primary)] font-semibold font-mono">{server.name}</span> — {t.header.deleteWarning}
             </p>
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-color)]">
               <button
                 onClick={() => setShowConfirmDelete(false)}
                 className="px-3 py-1.5 rounded-md border border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] text-xs transition-colors"
               >
-                Cancel
+                {t.common.cancel}
               </button>
               <button
                 onClick={() => {
@@ -302,7 +336,7 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-md bg-[var(--danger)] hover:opacity-90 text-white text-xs font-medium transition-opacity"
               >
-                Delete Permanently
+                {t.common.delete}
               </button>
             </div>
           </div>

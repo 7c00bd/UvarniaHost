@@ -24,6 +24,7 @@ pub struct WorldDimensionInfo {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WorldInfo {
+    pub previous_world: Option<(i64, String)>,
     pub name: String,
     pub display_name: String,
     pub is_active: bool,
@@ -601,6 +602,7 @@ pub fn list_worlds(server_dir: String) -> Result<Vec<WorldInfo>, String> {
         result.push(WorldInfo {
             name: name.clone(),
             display_name,
+            previous_world: previous_world_info(&base, &name),
             is_active,
             total_size_bytes: total_size,
             formatted_size: format_bytes(total_size),
@@ -1194,6 +1196,79 @@ pub fn validate_world_archive(zip_path: String) -> Result<WorldValidationResult,
     })
 }
 
+static WORLD_SWAP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn backup_path(base: &Path, name: &str) -> PathBuf {
+    base.join(".previous-worlds").join(name)
+}
+
+fn previous_world_info(base: &Path, name: &str) -> Option<(i64, String)> {
+    let backup = backup_path(base, name);
+    let metadata = fs::metadata(&backup).ok()?;
+    let date = metadata.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((date.as_millis() as i64, format_bytes(calculate_dir_size(&backup))))
+}
+
+// On a rollback failure, retain every directory for manual recovery.
+fn replace_world(stage: tempfile::TempDir, dest: &Path, incoming: &Path, backup: &Path) -> Result<(), String> {
+    let displaced = stage.path().join("displaced");
+    fs::rename(dest, &displaced).map_err(|e| e.to_string())?;
+    let old_copy = stage.path().join("older");
+    let rotate = incoming != backup && backup.exists();
+    let mut rotated = false;
+    let mut installed = false;
+    let result = (|| -> std::io::Result<()> {
+        if rotate { fs::rename(backup, &old_copy)?; rotated = true; }
+        fs::rename(incoming, dest)?;
+        installed = true;
+        fs::rename(&displaced, backup)
+    })();
+    if let Err(error) = result {
+        let recovered = (!installed || fs::rename(dest, incoming).is_ok())
+            && fs::rename(&displaced, dest).is_ok()
+            && (!rotated || fs::rename(&old_copy, backup).is_ok());
+        if !recovered {
+            return Err(format!("{} — récupération : {}", error, stage.keep().display()));
+        }
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+#[command]
+pub fn restore_previous_world(server_dir: String, world_name: String) -> Result<(), String> {
+    if Path::new(&world_name).file_name().and_then(|n| n.to_str()) != Some(world_name.as_str())
+        || world_name.eq_ignore_ascii_case(".previous-worlds") {
+        return Err("Nom de monde invalide".into());
+    }
+    let _guard = WORLD_SWAP.lock().map_err(|e| e.to_string())?;
+    let base = Path::new(&server_dir);
+    let backup = backup_path(base, &world_name);
+    if !backup.is_dir() { return Err("Copie précédente introuvable".into()); }
+    let stage = tempfile::tempdir_in(base).map_err(|e| e.to_string())?;
+    replace_world(stage, &base.join(world_name), &backup, &backup)
+}
+
+fn commit_import(stage: tempfile::TempDir, dest: &Path, overwrite: bool) -> Result<(), String> {
+    let new_world = stage.path().join("world");
+    if !(new_world.join("level.dat").is_file() || new_world.join("level.dat_old").is_file()
+        || new_world.join("region").is_dir() || new_world.join("dimensions").is_dir()) {
+        return Err("Aucun monde Minecraft reconnu dans l’import".into());
+    }
+    let _guard = WORLD_SWAP.lock().map_err(|e| e.to_string())?;
+    if !dest.exists() {
+        return fs::rename(new_world, dest).map_err(|e| e.to_string());
+    }
+    if !overwrite {
+        return Err("Un monde de ce nom existe déjà".into());
+    }
+    let base = dest.parent().ok_or("Dossier serveur invalide")?;
+    let name = dest.file_name().and_then(|n| n.to_str()).ok_or("Nom invalide")?;
+    let backup = backup_path(base, name);
+    fs::create_dir_all(base.join(".previous-worlds")).map_err(|e| e.to_string())?;
+    replace_world(stage, dest, &new_world, &backup)
+}
+
 #[command]
 pub fn import_world_archive(
     server_dir: String,
@@ -1203,20 +1278,19 @@ pub fn import_world_archive(
     set_active: bool,
 ) -> Result<String, String> {
     let clean_name = target_world_name.trim();
-    if clean_name.is_empty() || clean_name.contains('/') || clean_name.contains('\\') || clean_name.contains("..") {
+    if clean_name.eq_ignore_ascii_case(".previous-worlds") || clean_name.is_empty() || clean_name.contains('/') || clean_name.contains('\\') || clean_name.contains("..") {
         return Err("Nom de monde invalide".to_string());
     }
 
     let base = PathBuf::from(&server_dir);
-    let dest_dir = base.join(clean_name);
-
-    if dest_dir.exists() {
-        if !overwrite {
-            return Err(format!("Un dossier de monde nommé '{}' existe déjà", clean_name));
-        } else {
-            let _ = fs::remove_dir_all(&dest_dir);
-        }
+    if Path::new(clean_name).components().count() != 1
+        || !matches!(Path::new(clean_name).components().next(), Some(std::path::Component::Normal(_))) {
+        return Err("Nom de monde invalide".into());
     }
+    let target = base.join(clean_name);
+    let stage = tempfile::Builder::new().prefix(".world-import-").tempdir_in(&base)
+        .map_err(|e| e.to_string())?;
+    let dest_dir = stage.path().join("world");
 
     fs::create_dir_all(&dest_dir).map_err(|e| format!("Erreur création dossier cible: {}", e))?;
 
@@ -1255,6 +1329,9 @@ pub fn import_world_archive(
             continue;
         }
 
+        if Path::new(stripped_name).components().any(|c| !matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir)) {
+            return Err("Chemin invalide dans l’archive".into());
+        }
         let outpath = dest_dir.join(stripped_name);
 
         if entry.is_dir() {
@@ -1269,6 +1346,8 @@ pub fn import_world_archive(
             std::io::copy(&mut entry, &mut outfile).map_err(|e| e.to_string())?;
         }
     }
+
+    commit_import(stage, &target, overwrite)?;
 
     if set_active {
         set_active_world(server_dir, clean_name.to_string())?;
@@ -1338,7 +1417,7 @@ pub fn import_world_from_folder(
     set_active: bool,
 ) -> Result<String, String> {
     let clean_name = target_world_name.trim();
-    if clean_name.is_empty() || clean_name.contains('/') || clean_name.contains('\\') || clean_name.contains("..") {
+    if clean_name.eq_ignore_ascii_case(".previous-worlds") || clean_name.is_empty() || clean_name.contains('/') || clean_name.contains('\\') || clean_name.contains("..") {
         return Err("Nom de monde invalide".to_string());
     }
 
@@ -1348,19 +1427,25 @@ pub fn import_world_from_folder(
     }
 
     let base = PathBuf::from(&server_dir);
-    let dest = base.join(clean_name);
-
-    if dest.exists() {
-        if !overwrite {
-            return Err(format!("Un dossier de monde nommé '{}' existe déjà", clean_name));
-        } else {
-            let _ = fs::remove_dir_all(&dest);
-        }
+    if Path::new(clean_name).components().count() != 1
+        || !matches!(Path::new(clean_name).components().next(), Some(std::path::Component::Normal(_))) {
+        return Err("Nom de monde invalide".into());
     }
+    let target = base.join(clean_name);
+    if base.canonicalize().map_err(|e| e.to_string())?.starts_with(src.canonicalize().map_err(|e| e.to_string())?) {
+        return Err("Le dossier source contient le dossier du serveur".into());
+    }
+    let stage = tempfile::Builder::new().prefix(".world-import-").tempdir_in(&base)
+        .map_err(|e| e.to_string())?;
+    let dest = stage.path().join("world");
 
     fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
         fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-        for entry in fs::read_dir(src).map_err(|e| e.to_string())?.flatten() {
+        for entry in fs::read_dir(src).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            if entry.file_type().map_err(|e| e.to_string())?.is_symlink() {
+                return Err(format!("Lien symbolique non pris en charge : {}", entry.path().display()));
+            }
             let path = entry.path();
             let dest_path = dst.join(entry.file_name());
             if path.is_file() {
@@ -1375,6 +1460,8 @@ pub fn import_world_from_folder(
     }
 
     copy_dir_all(&src, &dest)?;
+
+    commit_import(stage, &target, overwrite)?;
 
     if set_active {
         set_active_world(server_dir, clean_name.to_string())?;
@@ -1474,4 +1561,41 @@ pub async fn pick_folder_dialog(title: Option<String>) -> Result<Option<String>,
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod import_regression_tests {
+    use super::*;
+
+    #[test]
+    fn damaged_zip_preserves_existing_world() {
+        let base = tempfile::tempdir().unwrap();
+        let target = base.path().join("world");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("level.dat"), b"original").unwrap();
+        let zip = base.path().join("broken.zip");
+        fs::write(&zip, b"invalid").unwrap();
+        assert!(import_world_archive(base.path().display().to_string(), zip.display().to_string(),
+            "world".into(), true, false).is_err());
+        assert_eq!(fs::read(target.join("level.dat")).unwrap(), b"original");
+    }
+
+    #[test]
+    fn folder_replacement_requires_a_world() {
+        let base = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let target = base.path().join("world");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("level.dat"), b"original").unwrap();
+        let import = || import_world_from_folder(base.path().display().to_string(),
+            source.path().display().to_string(), "world".into(), true, false);
+        assert!(import().is_err());
+        assert_eq!(fs::read(target.join("level.dat")).unwrap(), b"original");
+        fs::write(source.path().join("level.dat"), b"replacement").unwrap();
+        import().unwrap();
+        assert_eq!(fs::read(target.join("level.dat")).unwrap(), b"replacement");
+        restore_previous_world(base.path().display().to_string(), "world".into()).unwrap();
+        assert_eq!(fs::read(target.join("level.dat")).unwrap(), b"original");
+        assert_eq!(fs::read(backup_path(base.path(), "world").join("level.dat")).unwrap(), b"replacement");
+    }
 }

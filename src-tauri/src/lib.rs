@@ -67,6 +67,7 @@ pub fn run() {
             commands::worlds::import_world_archive,
             commands::worlds::validate_world_folder,
             commands::worlds::import_world_from_folder,
+            commands::worlds::restore_previous_world,
             commands::worlds::open_world_in_explorer,
             commands::worlds::pick_file_dialog,
             commands::worlds::pick_folder_dialog,

@@ -144,6 +144,36 @@ fn get_dir_size_bytes(path: &std::path::Path) -> u64 {
     size
 }
 
+#[cfg(target_os = "windows")]
+fn find_windows_uninstaller() -> Option<std::path::PathBuf> {
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let sibling_uninstaller = exe_dir.join("uninstall.exe");
+            if sibling_uninstaller.exists() {
+                return Some(sibling_uninstaller);
+            }
+        }
+    }
+
+    if let Some(local_dir) = dirs::data_local_dir() {
+        let user_uninstaller = local_dir.join("UvarniaHost").join("uninstall.exe");
+        if user_uninstaller.exists() {
+            return Some(user_uninstaller);
+        }
+    }
+
+    if let Ok(program_files) = std::env::var("ProgramFiles") {
+        let machine_uninstaller = std::path::PathBuf::from(program_files)
+            .join("UvarniaHost")
+            .join("uninstall.exe");
+        if machine_uninstaller.exists() {
+            return Some(machine_uninstaller);
+        }
+    }
+
+    None
+}
+
 #[command]
 pub fn get_storage_usage() -> Result<AppStorageUsage, String> {
     let appdata = dirs::data_dir()
@@ -162,11 +192,10 @@ pub fn get_storage_usage() -> Result<AppStorageUsage, String> {
 
     let total_bytes = servers_bytes + runtimes_bytes + tools_bytes + cache_bytes;
 
-    let is_installed = if let Some(local_dir) = dirs::data_local_dir() {
-        local_dir.join("Programs/UvarniaHost/Uninstall UvarniaHost.exe").exists()
-    } else {
-        false
-    };
+    #[cfg(target_os = "windows")]
+    let is_installed = find_windows_uninstaller().is_some();
+    #[cfg(not(target_os = "windows"))]
+    let is_installed = false;
 
     Ok(AppStorageUsage {
         total_mb: (total_bytes as f64) / 1024.0 / 1024.0,
@@ -202,6 +231,9 @@ pub async fn uninstall_application(app: AppHandle) -> Result<(), String> {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
         let appdata_str = appdata.to_string_lossy().to_string();
+        let uninstaller_cmd = find_windows_uninstaller()
+            .map(|p| format!("start /wait \"\" \"{}\" /S", p.to_string_lossy()))
+            .unwrap_or_default();
 
         let bat_content = format!(
             r#"@echo off
@@ -210,9 +242,7 @@ taskkill /F /IM "playit.exe" > NUL 2>&1
 if exist "{appdata_str}" rmdir /s /q "{appdata_str}"
 if exist "{local_data}\com.uvarniahost.desktop" rmdir /s /q "{local_data}\com.uvarniahost.desktop"
 if exist "{local_data}\com.uvarniahost.app" rmdir /s /q "{local_data}\com.uvarniahost.app"
-if exist "{local_data}\Programs\UvarniaHost\Uninstall UvarniaHost.exe" (
-    start "" "{local_data}\Programs\UvarniaHost\Uninstall UvarniaHost.exe" /S
-)
+{uninstaller_cmd}
 powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('UvarniaHost et toutes ses donnees (serveurs, runtimes, caches AppData) ont ete supprimes avec succes de votre ordinateur.', 'UvarniaHost - Desinstallation terminee', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)"
 del "%~f0"
 "#

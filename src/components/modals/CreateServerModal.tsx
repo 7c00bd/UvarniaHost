@@ -32,7 +32,7 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
 }) => {
   const { t } = useLanguage();
   const { ramSafety, safeMaxRamMb } = useSettings();
-  const [step, setStep] = useState<"configure" | "provisioning">("configure");
+  const [step, setStep] = useState<"configure" | "provisioning" | "failed">("configure");
   const [serverName, setServerName] = useState("Minecraft Server");
   const [serverType, setServerType] = useState<ServerType>("paper");
   const [versionList, setVersionList] = useState<string[]>(FALLBACK_VERSIONS.paper);
@@ -40,6 +40,8 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
   const [serverPort, setServerPort] = useState<number>(25565);
   const [customJarPath, setCustomJarPath] = useState<string>("");
   const [allocatedRamMb, setAllocatedRamMb] = useState<number>(4096);
+  const attemptId = React.useRef("");
+  const [stage, setStage] = useState<"javaStage" | "installStage" | "profileStage">("javaStage");
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
 
@@ -119,10 +121,12 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
 
   const handleCreate = async () => {
     setStep("provisioning");
-    setStatusMessage("Starting server provisioning pipeline...");
+    setStatusMessage("");
+    setStage("javaStage");
 
     try {
-      const serverId = `srv-${Date.now()}`;
+      if (!attemptId.current) attemptId.current = `srv-${Date.now()}`;
+      const serverId = attemptId.current;
 
       // 1. Ensure required Java JRE is installed
       const javaPath = await invoke<string>("ensure_java_runtime", {
@@ -130,6 +134,8 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
       });
 
       // 2. Download executable jar and create directory structure
+      setStage("installStage");
+      setStatusMessage("");
       const jarPath = await invoke<string>("install_server", {
         serverId,
         serverType,
@@ -152,6 +158,8 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
         javaPath,
       };
 
+      setStage("profileStage");
+      setStatusMessage("");
       // 3. Persist to storage
       await invoke("save_server_profile", {
         profile: {
@@ -167,24 +175,26 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
         },
       });
 
+      attemptId.current = "";
+      setStep("configure");
       onServerCreated(newServer);
       onClose();
     } catch (err) {
       console.error("Provisioning failure", err);
-      setStatusMessage(`Provisioning failed: ${err}`);
-      setTimeout(() => setStep("configure"), 4000);
+      setStatusMessage(String(err));
+      setStep("failed");
     }
   };
 
   if (!isOpen) return null;
 
   const platforms: { id: ServerType; label: string; icon: any; desc: string }[] = [
-    { id: "paper", label: "Paper", icon: Layers, desc: "Performances et support de plugins" },
-    { id: "mohist", label: "Mohist", icon: Puzzle, desc: "Hybride : Mods & Plugins en simultané" },
-    { id: "vanilla", label: "Vanilla", icon: Box, desc: "Version officielle Mojang pure" },
-    { id: "fabric", label: "Fabric", icon: Sparkles, desc: "Plateforme modding légère & moderne" },
-    { id: "forge", label: "Forge", icon: Wrench, desc: "Écosystème modding classique" },
-    { id: "custom", label: "Personnalisé", icon: Server, desc: "JAR personnalisé ou modpack" },
+    { id: "paper", label: "Paper", icon: Layers, desc: t.createModal.paper },
+    { id: "mohist", label: "Mohist", icon: Puzzle, desc: t.createModal.mohist },
+    { id: "vanilla", label: "Vanilla", icon: Box, desc: t.createModal.vanilla },
+    { id: "fabric", label: "Fabric", icon: Sparkles, desc: t.createModal.fabric },
+    { id: "forge", label: "Forge", icon: Wrench, desc: t.createModal.forge },
+    { id: "custom", label: t.createModal.customLabel, icon: Server, desc: t.createModal.custom },
   ];
 
   return (
@@ -198,9 +208,9 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
               {t.createModal.title}
             </span>
           </div>
-          {step === "configure" && (
+          {step !== "provisioning" && (
             <button
-              onClick={onClose}
+              onClick={() => { attemptId.current = ""; setStep("configure"); onClose(); }}
               className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
             >
               <X className="w-4 h-4" />
@@ -210,30 +220,17 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
 
         {step === "configure" ? (
           <div className="p-5 space-y-4 text-xs max-h-[85vh] overflow-y-auto">
-            {/* Server Name & Port */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+            <div>
+                <label htmlFor="server-name" className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
                   {t.createModal.serverName}
                 </label>
                 <input
+                  id="server-name"
                   type="text"
                   value={serverName}
                   onChange={(e) => setServerName(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                  {t.createModal.port}
-                </label>
-                <input
-                  type="number"
-                  value={serverPort}
-                  onChange={(e) => setServerPort(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
             </div>
 
             {/* 5 Platforms Selection */}
@@ -248,6 +245,7 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
                   return (
                     <button
                       key={p.id}
+                      aria-pressed={isSelected}
                       type="button"
                       onClick={() => setServerType(p.id)}
                       className={`flex flex-col items-start p-2.5 rounded-md border text-left transition-colors ${
@@ -259,12 +257,12 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
                       <div className="flex items-center justify-between w-full mb-1">
                         <div className="flex items-center gap-1.5 font-medium text-xs">
                           <Icon className="w-3.5 h-3.5" />
-                          {p.label}
+                          {p.desc}
                         </div>
                         {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
                       </div>
-                      <div className="text-[10px] text-[var(--text-secondary)] line-clamp-1">
-                        {p.desc}
+                      <div className="text-[10px] text-[var(--text-secondary)] leading-normal">
+                        {p.label}
                       </div>
                     </button>
                   );
@@ -277,43 +275,40 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
               <div className="space-y-3 p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-base)]">
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                    Custom Version Label
+                    {t.common.version}
                   </label>
                   <input
                     type="text"
                     value={selectedVersion}
                     onChange={(e) => setSelectedVersion(e.target.value)}
-                    placeholder="e.g., Purpur 1.21.4, Mohist 1.20.1, BungeeCord..."
+                    placeholder="Purpur 1.21.4"
                     className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                    Local JAR File Path (Optional)
+                    {t.createModal.jarPath}
                   </label>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={customJarPath}
                       onChange={(e) => setCustomJarPath(e.target.value)}
-                      placeholder="C:\path\to\your-server.jar (or drop into folder later)"
+                      placeholder="server.jar"
                       className="flex-1 px-2.5 py-1.5 text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono"
                     />
                   </div>
-                  <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-                    Leave blank to initialize an empty server instance where you can drop your jar via the File Explorer.
-                  </p>
                 </div>
               </div>
             ) : (
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                    Minecraft Version ({serverType.toUpperCase()})
+                    {t.createModal.version} ({serverType.toUpperCase()})
                   </label>
                   {isLoadingVersions && (
                     <span className="text-[10px] text-[var(--accent)] flex items-center gap-1">
-                      <Loader2 className="w-2.5 h-2.5 animate-spin" /> Fetching latest manifest...
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" /> {t.common.loading}
                     </span>
                   )}
                 </div>
@@ -368,6 +363,22 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
               </div>
             </div>
 
+            <details>
+              <summary className="cursor-pointer py-2 font-medium">{t.properties.categories.advanced}</summary>
+              <div className="max-w-40">
+                <label htmlFor="server-port" className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                  {t.createModal.port}
+                </label>
+                <input
+                  id="server-port"
+                  type="number"
+                  value={serverPort}
+                  onChange={(e) => setServerPort(Number(e.target.value))}
+                  className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+            </details>
+
             {/* Action Buttons */}
             <div className="pt-3 flex justify-end gap-2 border-t border-[var(--border-color)]">
               <button
@@ -391,14 +402,19 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({
         ) : (
           /* Automated Provisioning Progress View */
           <div className="p-8 flex flex-col items-center justify-center text-center space-y-4">
-            <Loader2 className="w-8 h-8 text-[var(--accent)] animate-spin" />
+            {step === "failed" ? <span role="alert">{t.common.error}</span> : <Loader2 className="w-8 h-8 text-[var(--accent)] animate-spin" />}
             <div>
               <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                Setting Up Server Environment
+                {t.createModal[stage]}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] mt-1 font-mono">
                 {statusMessage}
               </p>
+              {step === "failed" && (
+                <button onClick={handleCreate} className="mt-4 rounded-md bg-[var(--accent)] px-4 py-2 text-white">
+                  {t.createModal.retry}
+                </button>
+              )}
             </div>
           </div>
         )}

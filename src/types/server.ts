@@ -65,6 +65,7 @@ export interface WorldDimensionInfo {
 }
 
 export interface WorldInfo {
+  previous_world?: [number, string] | null;
   name: string;
   display_name: string;
   is_active: boolean;

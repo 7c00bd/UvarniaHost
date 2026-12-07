@@ -28,13 +28,33 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "UvarniaHost",
+    "homepage": "https://github.com/7c00bd/UvarniaHost",
+    "copyright": "Copyright © 2026 UvarniaHost",
+    "category": "Game",
+    "shortDescription": "UvarniaHost - Local Minecraft Server Host & Manager",
+    "longDescription": "Modern desktop application to host, manage, and configure Minecraft servers locally on Windows with automated Java runtimes, zero-configuration Playit.gg tunneling, world management, and live metrics.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "installMode": "both",
+        "languages": ["French", "English"],
+        "displayLanguageSelector": true,
+        "startMenuFolder": "UvarniaHost",
+        "installerHooks": "nsis/hooks.nsh"
+      },
+      "wix": {
+        "language": ["fr-FR", "en-US"]
+      }
+    }
   }
 }
 

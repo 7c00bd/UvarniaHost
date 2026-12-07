@@ -383,6 +383,23 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({
 
                   {/* World Top Actions: Options, Global ZIP, Delete */}
                   <div className="flex items-center gap-2">
+                    {world.previous_world && (
+                      <button disabled={isServerRunning || actionLoading !== null}
+                        className="rounded-md border border-[var(--border-color)] px-2.5 py-1.5 text-start disabled:opacity-50"
+                        onClick={async () => {
+                          setActionLoading("restore");
+                          try {
+                            await invoke("restore_previous_world", { serverDir: serverDirectory, worldName: world.name });
+                            await fetchWorlds();
+                          } catch (err) { setError(String(err)); }
+                          finally { setActionLoading(null); }
+                        }}>
+                        {t.worlds.restorePrevious}
+                        <small className="block text-[var(--text-secondary)]">
+                          {new Date(world.previous_world[0]).toLocaleDateString()} · {world.previous_world[1]}
+                        </small>
+                      </button>
+                    )}
                     <button
                       onClick={() => setDetailsWorld(world)}
                       className="flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--border-color)] bg-[var(--bg-base)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-medium transition-colors"

@@ -74,7 +74,7 @@ const MainContent: React.FC = () => {
             />
 
             {/* Navigation Tabs */}
-            <div className="border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-6 flex gap-4">
+            <div className="border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 flex gap-4 overflow-x-auto shrink-0 whitespace-nowrap">
               <button
                 onClick={() => setActiveTab("console")}
                 className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
@@ -155,7 +155,7 @@ const MainContent: React.FC = () => {
             </div>
 
             {/* Tab Views */}
-            <div className="flex-1 overflow-hidden">
+            <div key={activeTab} className="flex-1 overflow-hidden panel-enter">
               {activeTab === "console" && (
                 <ConsoleTab
                   logs={logs[activeServer.id] || []}
@@ -170,7 +170,7 @@ const MainContent: React.FC = () => {
                 <WorldsTab
                   serverId={activeServer.id}
                   serverDirectory={activeServer.directory}
-                  isServerRunning={activeServer.status === "running"}
+                  isServerRunning={activeServer.status !== "stopped"}
                 />
               )}
               {activeTab === "files" && (

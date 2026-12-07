@@ -54,6 +54,8 @@ export interface Translations {
     available: string;
   };
   header: {
+    moreActions: string;
+    deleteWarning: string;
     start: string;
     stop: string;
     forceStop: string;
@@ -105,6 +107,7 @@ export interface Translations {
     };
   };
   worlds: {
+    restorePrevious: string;
     title: string;
     subtitle: string;
     countBadge: string;
@@ -237,7 +240,23 @@ export interface Translations {
     noFiles: string;
   };
   settings: {
+    system: string;
+    appearance: string;
+    motion: string;
+    language: string;
+    about: string;
+    maintenance: string;
     title: string;
+    resourceLimits: string;
+    ramProtection: string;
+    enabledRecommended: string;
+    disabled: string;
+    protectionOn: string;
+    protectionOff: string;
+    totalPhysicalRam: string;
+    safeLimit: string;
+    availableRam: string;
+    unavailable: string;
     storageTitle: string;
     storageDesc: string;
     openInExplorer: string;
@@ -261,6 +280,18 @@ export interface Translations {
     done: string;
   };
   createModal: {
+    retry: string;
+    javaStage: string;
+    installStage: string;
+    profileStage: string;
+    paper: string;
+    mohist: string;
+    vanilla: string;
+    fabric: string;
+    forge: string;
+    custom: string;
+    customLabel: string;
+    jarPath: string;
     title: string;
     serverName: string;
     platform: string;

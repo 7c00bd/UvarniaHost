@@ -16,7 +16,6 @@ import {
   Cpu,
   Shield,
   Info,
-  ChevronRight,
   Trash2,
   AlertTriangle,
   Loader2,
@@ -53,7 +52,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const { ramSafety, setRamSafety, hostRam, safeMaxRamMb } = useSettings();
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("system");
-  const [testActive, setTestActive] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
 
   // Storage & Uninstaller state
   const [storageUsage, setStorageUsage] = useState<AppStorageUsage | null>(null);
@@ -64,14 +63,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [uninstalling, setUninstalling] = useState(false);
 
   useEffect(() => {
-    if (activeCategory === "uninstall") {
+    if (isOpen && activeCategory === "uninstall") {
       setLoadingStorage(true);
       invoke<AppStorageUsage>("get_storage_usage")
         .then((data) => setStorageUsage(data))
         .catch((err) => console.error("Failed to fetch storage usage", err))
         .finally(() => setLoadingStorage(false));
     }
-  }, [activeCategory]);
+  }, [isOpen, activeCategory]);
 
   if (!isOpen) return null;
 
@@ -114,54 +113,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     return `${Math.round(mb)} Mo`;
   };
 
-  const handleTriggerTest = () => {
-    setTestActive(true);
-    setTimeout(() => setTestActive(false), 600);
+  const formatMemory = (mb: number | undefined) => {
+    if (mb == null || !Number.isFinite(mb) || mb < 0) return t.settings.unavailable || "—";
+    const wholeGb = mb % 1024 === 0;
+    return new Intl.NumberFormat(language, {
+      style: "unit",
+      unit: wholeGb ? "gigabyte" : "megabyte",
+    }).format(wholeGb ? mb / 1024 : mb);
   };
 
-  const totalHostGb = Math.round((hostRam.total_ram_mb || 16384) / 1024);
-  const safeHostGb = Math.round(safeMaxRamMb / 1024);
-  const availableGb = Math.round((hostRam.available_ram_mb || 8192) / 1024);
-
   const categories = [
-    {
-      id: "system" as SettingsCategory,
-      label: "Système & RAM",
-      desc: "Allocation mémoire et stockage",
-      icon: Cpu,
-    },
-    {
-      id: "appearance" as SettingsCategory,
-      label: t.settings.themeTitle,
-      desc: "Thèmes de couleur et interface",
-      icon: Palette,
-    },
-    {
-      id: "animations" as SettingsCategory,
-      label: t.settings.animationTitle,
-      desc: "Fluidité et dynamique des effets",
-      icon: Sparkles,
-    },
-    {
-      id: "language" as SettingsCategory,
-      label: t.settings.languageTitle,
-      desc: "Langue de l'application",
-      icon: Languages,
-    },
-    {
-      id: "about" as SettingsCategory,
-      label: "À propos",
-      desc: "Moteur et versions",
-      icon: Info,
-    },
-    {
-      id: "uninstall" as SettingsCategory,
-      label: isFr ? "Désinstallation" : "Uninstall",
-      desc: isFr ? "Suppression propre et traces AppData" : "Full removal & AppData traces",
-      icon: Trash2,
-      danger: true,
-    },
-  ];
+    { id: "system", label: t.settings.system, icon: Cpu },
+    { id: "appearance", label: t.settings.appearance, icon: Palette },
+    { id: "animations", label: t.settings.motion, icon: Sparkles },
+    { id: "language", label: t.settings.language, icon: Languages },
+    { id: "uninstall", label: t.settings.maintenance, icon: HardDrive },
+    { id: "about", label: t.settings.about, icon: Info },
+  ] as const;
 
   const animationCards: {
     id: AnimationMode;
@@ -191,7 +159,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md backdrop-anim">
-      <div className="w-full max-w-4xl h-[640px] max-h-[92vh] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col text-xs modal-anim">
+      <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="settings-shell w-full max-w-4xl h-[640px] max-h-[92vh] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col text-xs modal-anim">
         
         {/* Titlebar */}
         <div className="px-6 py-3.5 border-b border-[var(--border-color)] flex items-center justify-between bg-background/60">
@@ -200,15 +168,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <Settings className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-[var(--text-primary)]">
+              <h3 id="settings-title" className="font-semibold text-lg text-[var(--text-primary)]">
                 {t.settings.title}
               </h3>
-              <p className="text-[11px] text-[var(--text-secondary)] font-mono">
-                UvarniaHost Configuration Engine
-              </p>
             </div>
           </div>
           <button
+            aria-label={t.common.close}
             onClick={onClose}
             className="p-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
@@ -217,61 +183,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         </div>
 
         {/* Main Body: Left Sidebar + Right Content */}
-        <div className="flex-1 flex overflow-hidden">
-          
-          {/* Left Sidebar Category Tabs */}
-          <div className="w-60 shrink-0 border-r border-[var(--border-color)] bg-background/40 p-3 space-y-1 overflow-y-auto">
-            <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Catégories
-            </div>
-
-            {categories.map((cat) => {
-              const Icon = cat.icon;
-              const isActive = activeCategory === cat.id;
-              const isDanger = (cat as any).danger;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-all group ${
-                    isActive
-                      ? isDanger
-                        ? "bg-rose-600 text-white shadow-md font-semibold"
-                        : "bg-[var(--accent)] text-white shadow-md font-semibold"
-                      : isDanger
-                      ? "text-rose-400/90 hover:text-rose-300 hover:bg-rose-500/10"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${
-                      isActive ? "text-white" : isDanger ? "text-rose-400" : "text-[var(--accent)]"
-                    }`} />
-                    <div className="truncate">
-                      <div className="text-xs truncate">{cat.label}</div>
-                      <div className={`text-[10px] truncate ${isActive ? "text-white/80" : "text-[var(--text-secondary)]"}`}>
-                        {cat.desc}
-                      </div>
-                    </div>
-                  </div>
-                  {isActive && <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right Content Area */}
-          <div className="flex-1 p-6 overflow-y-auto space-y-6 bg-[var(--bg-surface)]">
-            
+        <div className="settings-layout">
+          <nav className="settings-nav" aria-label={t.settings.title}>
+            {categories.map(({ id, label, icon: Icon }) => (
+              <button key={id} aria-current={activeCategory === id ? "page" : undefined}
+                onClick={() => setActiveCategory(id)}>
+                <Icon size={16} aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </nav>
+          <div key={activeCategory} className="settings-panel panel-enter">
             {/* TAB 1: SYSTÈME & RAM */}
             {activeCategory === "system" && (
               <div className="space-y-5">
                 <div>
                   <h4 className="font-bold text-sm text-[var(--text-primary)]">
-                    Système & Sécurité d'Allocation RAM
+                    {t.settings.system}
                   </h4>
                   <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                    Gérez les limites de ressources allouées à vos serveurs Minecraft pour préserver les performances de Windows.
+                    {t.settings.resourceLimits}
                   </p>
                 </div>
 
@@ -285,7 +215,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-xs text-[var(--text-primary)]">
-                            Sécurité RAM (Limite à 75% du PC)
+                            {t.settings.ramProtection}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
@@ -294,13 +224,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                                 : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                             }`}
                           >
-                            {ramSafety ? "Active (Recommandé)" : "Désactivée"}
+                            {ramSafety ? t.settings.enabledRecommended : t.settings.disabled}
                           </span>
                         </div>
                         <p className="text-[11px] text-[var(--text-secondary)] mt-1 leading-relaxed">
-                          {ramSafety
-                            ? `Bride la sélection maximale de RAM à 3/4 de votre machine (${safeHostGb} Go max sur vos ${totalHostGb} Go). Les curseurs dans la création et les propriétés sont automatiquement sécurisés.`
-                            : "Sécurité levée : vous pouvez désormais sélectionner jusqu'à 32 Go sur n'importe quel serveur (attention aux plantages si vous dépassez la mémoire physique disponible)."}
+                          {ramSafety ? t.settings.protectionOn : t.settings.protectionOff}
                         </p>
                       </div>
                     </div>
@@ -308,6 +236,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     {/* Toggle Switch */}
                     <button
                       type="button"
+                      role="switch" aria-label={t.settings.ramProtection} aria-checked={ramSafety}
                       onClick={() => setRamSafety(!ramSafety)}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                         ramSafety ? "bg-[var(--accent)]" : "bg-[var(--bg-subtle)] border border-[var(--border-color)]"
@@ -326,28 +255,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)]">
                     <span className="text-[10px] text-[var(--text-secondary)] uppercase font-semibold block">
-                      RAM Physique Totale
+                      {t.settings.totalPhysicalRam}
                     </span>
-                    <span className="font-mono text-base font-bold text-[var(--text-primary)] mt-0.5 block">
-                      {totalHostGb} Go
-                    </span>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)]">
-                    <span className="text-[10px] text-[var(--text-secondary)] uppercase font-semibold block">
-                      Plafond Sécurisé (3/4)
-                    </span>
-                    <span className="font-mono text-base font-bold text-[var(--accent)] mt-0.5 block">
-                      {safeHostGb} Go max
+                    <span className="font-mono text-base font-bold mt-0.5 block">
+                      {formatMemory(hostRam?.total_ram_mb && hostRam.total_ram_mb > 0 ? hostRam.total_ram_mb : undefined)}
                     </span>
                   </div>
 
                   <div className="p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)]">
                     <span className="text-[10px] text-[var(--text-secondary)] uppercase font-semibold block">
-                      RAM Libre Estimée
+                      {t.settings.safeLimit}
+                    </span>
+                    <span className="font-mono text-base font-bold mt-0.5 block">
+                      {formatMemory(hostRam && hostRam.total_ram_mb > 0 ? safeMaxRamMb : undefined)}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)]">
+                    <span className="text-[10px] text-[var(--text-secondary)] uppercase font-semibold block">
+                      {t.settings.availableRam}
                     </span>
                     <span className="font-mono text-base font-bold text-emerald-400 mt-0.5 block">
-                      ~{availableGb} Go
+                      {formatMemory(hostRam?.available_ram_mb)}
                     </span>
                   </div>
                 </div>
@@ -395,6 +324,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     return (
                       <button
                         key={th.id}
+                        aria-pressed={isSelected}
                         type="button"
                         onClick={() => setTheme(th.id)}
                         className={`p-3.5 rounded-xl border flex flex-col gap-2.5 text-left transition-all ${
@@ -445,18 +375,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
                   <button
                     type="button"
-                    onClick={handleTriggerTest}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                      testActive
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-white shadow-lg shadow-[var(--accent-glow)] scale-105"
-                        : "border-[var(--border-color)] bg-[var(--bg-base)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <Activity className={`w-3.5 h-3.5 ${testActive ? "animate-spin" : "text-[var(--accent)]"}`} />
+                    onClick={() => setPreviewKey(key => key + 1)}
+                    className="flex items-center gap-2 rounded-md border border-[var(--border-color)] px-3 py-2">
+                    <Activity size={14} />
                     {t.settings.testAnimation}
                   </button>
                 </div>
 
+                <div className="motion-preview" aria-hidden="true">
+                  <div key={animationMode + previewKey} className="motion-sample modal-anim">
+                    <Check size={15} /><i /><i />
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {animationCards.map((card) => {
                     const Icon = card.icon;
@@ -464,6 +394,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     return (
                       <button
                         key={card.id}
+                        aria-pressed={isSelected}
                         type="button"
                         onClick={() => setAnimationMode(card.id)}
                         className={`p-4 rounded-xl border flex flex-col gap-2 text-left transition-all ${
@@ -513,6 +444,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     return (
                       <button
                         key={lang.code}
+                        aria-pressed={isSelected}
                         type="button"
                         onClick={() => setLanguage(lang.code)}
                         className={`p-3 rounded-xl border flex flex-col items-start gap-1 text-left transition-all ${
