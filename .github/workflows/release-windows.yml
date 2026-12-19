@@ -4,19 +4,29 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing stable version tag (for example v0.2.0)
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: windows-2022
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -28,7 +38,7 @@ jobs:
         run: |
           $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           $npm = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($tauri -notmatch '^\d+\.\d+\.\d+$' -or $tauri -ne $npm -or $env:GITHUB_REF_NAME -ne "v$tauri") {
+          if ($tauri -notmatch '^\d+\.\d+\.\d+$' -or $tauri -ne $npm -or $env:RELEASE_TAG -ne "v$tauri") {
             throw 'The release tag must match the stable version in tauri.conf.json and package.json.'
           }
 
@@ -41,8 +51,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: UvarniaHost ${{ github.ref_name }}
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: UvarniaHost ${{ env.RELEASE_TAG }}
           generateReleaseNotes: true
           releaseDraft: true
           includeUpdaterJson: true
@@ -54,15 +64,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download $env:GITHUB_REF_NAME --pattern latest.json --dir $env:RUNNER_TEMP --clobber
+          gh release download $env:RELEASE_TAG --pattern latest.json --dir $env:RUNNER_TEMP --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $manifest = Get-Content (Join-Path $env:RUNNER_TEMP 'latest.json') -Raw | ConvertFrom-Json
-          if ("v$($manifest.version)" -ne $env:GITHUB_REF_NAME) { throw 'Incorrect updater manifest version.' }
+          if ("v$($manifest.version)" -ne $env:RELEASE_TAG) { throw 'Incorrect updater manifest version.' }
           foreach ($bundle in 'windows-x86_64-nsis', 'windows-x86_64-msi') {
             $entry = $manifest.platforms.$bundle
             if (-not $entry.signature -or $entry.url -notlike 'https://github.com/7c00bd/UvarniaHost/releases/download/*') {
               throw "Missing or invalid signed update for $bundle."
             }
           }
-          gh release edit $env:GITHUB_REF_NAME --draft=false --latest
+          gh release edit $env:RELEASE_TAG --draft=false --latest
           exit $LASTEXITCODE
