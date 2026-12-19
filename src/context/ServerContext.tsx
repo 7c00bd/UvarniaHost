@@ -19,6 +19,7 @@ interface StoredProfile {
 }
 
 interface ServerContextType {
+  initialized: boolean;
   servers: ServerInstance[];
   activeServer: ServerInstance | null;
   activeServerId: string | null;
@@ -39,6 +40,7 @@ interface ServerContextType {
 const ServerContext = createContext<ServerContextType | undefined>(undefined);
 
 export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [initialized, setInitialized] = useState(false);
   const [servers, setServers] = useState<ServerInstance[]>([]);
   const [activeServerId, setActiveServerId] = useState<string | null>(null);
   const [logs, setLogs] = useState<Record<string, LogEntry[]>>({});
@@ -68,7 +70,8 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setServers(loaded);
         if (loaded.length > 0) setActiveServerId(loaded[0].id);
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => setInitialized(true));
 
     // 2. Listen to real-time log streaming over Tauri IPC
     const unlistenLogs = listen<LogEntry>("server-log", (event) => {
@@ -78,15 +81,12 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         [log.server_id]: [...(prev[log.server_id] || []).slice(-1000), log],
       }));
 
-      // Extra safety: transition to running if boot completion marker arrives
-      if (
-        log.message.includes("Done (") ||
-        log.message.includes("For help, type \"help\"") ||
-        log.message.includes("Listening on")
-      ) {
-        setServers((prev) =>
-          prev.map((s) => (s.id === log.server_id ? { ...s, status: "running" } : s))
-        );
+      if (log.message.includes("Done (") || log.message.includes("Server started.")) {
+        setServers((prev) => prev.map((server) =>
+          server.id === log.server_id && server.status === "starting"
+            ? { ...server, status: "running" }
+            : server,
+        ));
       }
     });
 
@@ -94,7 +94,9 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const unlistenStatus = listen<[string, ServerStatus]>("server-status-changed", (event) => {
       const [id, newStatus] = event.payload;
       setServers((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s))
+        prev.map((s) => s.id !== id || (newStatus === "running" && s.status !== "starting")
+          ? s
+          : { ...s, status: newStatus })
       );
     });
 
@@ -103,6 +105,44 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       unlistenStatus.then((f) => f());
     };
   }, []);
+
+  // Some server distributions change the boot log; check the Minecraft status protocol too.
+  useEffect(() => {
+    const starting = servers.filter((server) => server.status === "starting");
+    if (starting.length === 0) return;
+    let active = true;
+    let inFlight = false;
+    const probe = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        await Promise.all(starting.map(async (server) => {
+          try {
+            const metrics = await invoke<ServerLiveMetrics>("query_server_metrics", {
+              serverId: server.id,
+              port: server.port,
+              requireManagedProcess: true,
+            });
+            if (active && metrics.is_online) {
+              setServers((current) => current.map((entry) =>
+                entry === server ? { ...entry, status: "running" } : entry,
+              ));
+            }
+          } catch {
+            // The process may still be starting or the server may have exited.
+          }
+        }));
+      } finally {
+        inFlight = false;
+      }
+    };
+    void probe();
+    const timer = window.setInterval(probe, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [servers]);
 
   // Periodic Auto-Stop Checker: if server is running, has autoStopMinutes set > 0, and has 0 players
   useEffect(() => {
@@ -280,6 +320,7 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   return (
     <ServerContext.Provider
       value={{
+        initialized,
         servers,
         activeServer,
         activeServerId,

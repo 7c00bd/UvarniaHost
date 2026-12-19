@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { HostSystemMemory } from "../types/server";
 
 interface SettingsContextType {
+  initialized: boolean;
   ramSafety: boolean;
   setRamSafety: (enabled: boolean) => void;
   hostRam: HostSystemMemory | null;
@@ -17,12 +18,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return saved !== null ? saved === "true" : true;
   });
 
+  const [initialized, setInitialized] = useState(false);
   const [hostRam, setHostRam] = useState<HostSystemMemory | null>(null);
 
   useEffect(() => {
     invoke<HostSystemMemory>("get_system_ram_info")
       .then((info) => setHostRam(info))
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => setInitialized(true));
   }, []);
 
   const setRamSafety = (enabled: boolean) => {
@@ -36,6 +39,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <SettingsContext.Provider
       value={{
+        initialized,
         ramSafety,
         setRamSafety,
         hostRam,

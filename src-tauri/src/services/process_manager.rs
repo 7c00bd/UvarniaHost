@@ -184,7 +184,6 @@ impl ProcessManager {
                 // Detect when Minecraft finishes startup and is ready for players
                 if line.contains("Done (") 
                     || line.contains("For help, type \"help\"") 
-                    || line.contains("Listening on") 
                     || line.contains("Server started.") {
                     let _ = app_handle_out.emit("server-status-changed", (sid_out.clone(), ServerStatus::Running));
                 }

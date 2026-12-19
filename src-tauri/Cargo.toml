@@ -1,6 +1,6 @@
 [package]
 name = "uvarniahost"
-version = "0.1.0"
+version = "0.2.0"
 description = "High-performance local Minecraft server host and manager"
 license = "MIT"
 repository = "https://github.com/7c00bd/UvarniaHost"
@@ -32,4 +32,5 @@ fastnbt = "2.4"
 tar = "0.4"
 futures-util = "0.3"
 log = "0.4"
+tauri-plugin-updater = "2"
 

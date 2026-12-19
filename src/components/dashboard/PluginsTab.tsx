@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { open } from "@tauri-apps/plugin-shell";
+import { useLanguage } from "../../context/LanguageContext";
 import { invoke } from "@tauri-apps/api/core";
 import { Puzzle, Search, Download, Trash2, ToggleLeft, ToggleRight, Check, Loader2 } from "lucide-react";
 
@@ -21,10 +23,21 @@ interface InstalledAddon {
 interface PluginsTabProps {
   serverDirectory: string;
   serverType: string;
+  serverVersion: string;
 }
 
-export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverType }) => {
-  const isPluginMode = serverType === "paper" || serverType === "vanilla" || serverType === "custom";
+export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverType, serverVersion }) => {
+  const { language } = useLanguage();
+  const fr = language === "fr";
+  const [gallery, setGallery] = useState<"modrinth" | "curseforge">("modrinth");
+  const [curseKey, setCurseKey] = useState("");
+  const [curseResults, setCurseResults] = useState<{id: number; title: string; description: string; website_url: string}[]>([]);
+  const [curseQuery, setCurseQuery] = useState("");
+  const [galleryError, setGalleryError] = useState("");
+  const [galleryBusy, setGalleryBusy] = useState(false);
+  const hybrid = serverType === "mohist" || serverType === "custom";
+  const [hybridPlugins, setHybridPlugins] = useState(serverType === "custom");
+  const isPluginMode = hybrid ? hybridPlugins : serverType === "paper" || serverType === "vanilla";
   const [activeSubTab, setActiveSubTab] = useState<"catalog" | "installed">("catalog");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ModrinthHit[]>([]);
@@ -51,7 +64,7 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverT
   useEffect(() => {
     fetchInstalled();
     handleSearch("essentials");
-  }, [serverDirectory, serverType]);
+  }, [serverDirectory, serverType, isPluginMode]);
 
   const handleSearch = async (query: string) => {
     setIsSearching(true);
@@ -110,6 +123,41 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverT
     }
   };
 
+  const importJar = async () => {
+    setGalleryError("");
+    try {
+      const source = await invoke<string | null>("pick_file_dialog", { title: "Minecraft JAR", filter: "Minecraft JAR (*.jar)|*.jar" });
+      if (!source) return;
+      await invoke("import_addon_file", { serverDir: serverDirectory, source, isPlugin: isPluginMode });
+      await fetchInstalled();
+      setActiveSubTab("installed");
+    } catch (error) { setGalleryError(String(error)); }
+  };
+
+  const searchCurseForge = async () => {
+    setGalleryBusy(true);
+    setGalleryError("");
+    try {
+      setCurseResults(await invoke("search_curseforge", { query: curseQuery, apiKey: curseKey, isPlugin: isPluginMode }));
+    } catch (error) { setGalleryError(String(error)); }
+    finally { setGalleryBusy(false); }
+  };
+
+  const installCurseForge = async (projectId: number) => {
+    setGalleryBusy(true);
+    setGalleryError("");
+    try {
+      await invoke("install_curseforge_addon", { serverDir: serverDirectory, projectId, apiKey: curseKey, isPlugin: isPluginMode, gameVersion: serverVersion, serverType });
+      await fetchInstalled();
+      setActiveSubTab("installed");
+    } catch (error) { setGalleryError(String(error)); }
+    finally { setGalleryBusy(false); }
+  };
+
+  const openGallery = async (url: string) => {
+    try { await open(url); } catch (error) { setGalleryError(String(error)); }
+  };
+
   return (
     <div className="flex flex-col h-full bg-[var(--bg-base)] overflow-hidden">
       {/* Subtab Bar */}
@@ -123,7 +171,7 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverT
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             }`}
           >
-            Modrinth Catalog
+            {fr ? "Galeries" : "Catalogs"}
           </button>
           <button
             onClick={() => {
@@ -145,7 +193,26 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ serverDirectory, serverT
         </div>
       </div>
 
-      {activeSubTab === "catalog" ? (
+      {hybrid && <div className="addon-gallery-picker">
+        <button type="button" className={isPluginMode ? "obs-button obs-primary" : "obs-button"} onClick={() => {setHybridPlugins(true); setCurseResults([]);}}>Plugins</button>
+        <button type="button" className={!isPluginMode ? "obs-button obs-primary" : "obs-button"} onClick={() => {setHybridPlugins(false); setCurseResults([]);}}>Mods</button>
+      </div>}
+      {activeSubTab === "catalog" && <div className="addon-gallery-picker">
+        <button type="button" className={gallery === "modrinth" ? "obs-button obs-primary" : "obs-button"} onClick={() => {setGallery("modrinth"); setGalleryError("");}}>Modrinth</button>
+        <button type="button" className={gallery === "curseforge" ? "obs-button obs-primary" : "obs-button"} onClick={() => {setGallery("curseforge"); setGalleryError("");}}>CurseForge</button>
+        <button type="button" className="obs-button" onClick={() => void importJar()}>{fr ? "Importer un JAR" : "Import JAR"}</button>
+      </div>}
+      {galleryError && <p className="px-4 py-2 text-red-400" role="alert">{galleryError}</p>}
+      {activeSubTab === "catalog" && gallery === "curseforge" ? (
+        <div className="addon-curse-gallery">
+          <h2>CurseForge</h2>
+          <p>{fr ? "Parcourez la galerie et importez un fichier JAR compatible. Une clé API CurseForge permet aussi de rechercher ici." : "Browse the gallery and import a compatible JAR. A CurseForge API key also enables search here."}</p>
+          <button type="button" className="obs-button" onClick={() => void openGallery("https://www.curseforge.com/minecraft/" + (isPluginMode ? "bukkit-plugins" : "mc-mods"))}>{fr ? "Ouvrir la galerie CurseForge" : "Open CurseForge gallery"}</button>
+          <label>{fr ? "Clé API CurseForge (facultative)" : "CurseForge API key (optional)"}<input type="password" autoComplete="off" value={curseKey} onChange={event => setCurseKey(event.target.value)} /></label>
+          <div className="addon-search-line"><input value={curseQuery} onChange={event => setCurseQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && curseKey && !galleryBusy) void searchCurseForge(); }} placeholder={fr ? "Rechercher…" : "Search…"} /><button type="button" className="obs-button obs-primary" disabled={!curseKey.trim() || galleryBusy} onClick={() => void searchCurseForge()}>{fr ? "Rechercher" : "Search"}</button></div>
+          {curseResults.map(project => <article key={project.id} className="obs-panel addon-project"><strong>{project.title}</strong><span>{project.description}</span><div className="flex flex-wrap gap-2"><button type="button" className="obs-button obs-primary" disabled={galleryBusy || !curseKey.trim()} onClick={() => void installCurseForge(project.id)}>{fr ? "Installer" : "Install"}</button><button type="button" className="obs-button" onClick={() => void openGallery(project.website_url)}>{fr ? "Voir le projet" : "View project"}</button></div></article>)}
+        </div>
+      ) : activeSubTab === "catalog" ? (
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Search Bar */}
           <div className="p-4 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex gap-2">

@@ -4,7 +4,12 @@ import { LanguageProvider, useLanguage } from "./context/LanguageContext";
 import { AnimationProvider } from "./context/AnimationContext";
 import { ServerProvider, useServers } from "./context/ServerContext";
 import { SettingsProvider } from "./context/SettingsContext";
-import { Sidebar } from "./components/layout/Sidebar";
+import { AppUpdates } from "./components/layout/AppUpdates";
+import { WindowFrame } from "./components/layout/WindowFrame";
+import { StartupCover } from "./components/layout/StartupCover";
+import brand from "./assets/brand.svg";
+import { Overview } from "./components/dashboard/Overview";
+import type { ServerInstance } from "./types/server";
 import { ServerHeader } from "./components/layout/ServerHeader";
 import { ConsoleTab } from "./components/dashboard/ConsoleTab";
 import { PropertiesTab } from "./components/dashboard/PropertiesTab";
@@ -16,15 +21,13 @@ import { NetworkTab } from "./components/dashboard/NetworkTab";
 import { CreateServerModal } from "./components/modals/CreateServerModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { RuntimesModal } from "./components/modals/RuntimesModal";
-import { Terminal, Sliders, FolderTree, Puzzle, Users, Globe, ServerOff, Map } from "lucide-react";
+import { Terminal, Sliders, FolderTree, Puzzle, Users, Globe, Map, ChartNoAxesColumn, Database, Wrench, Settings, Box, ChevronLeft, HardDrive, Bot } from "lucide-react";
 
 type ActiveTab = "console" | "properties" | "worlds" | "files" | "plugins" | "players" | "network";
 
 const MainContent: React.FC = () => {
   const {
-    servers,
     activeServer,
-    activeServerId,
     logs,
     setActiveServerId,
     addServer,
@@ -39,27 +42,58 @@ const MainContent: React.FC = () => {
 
   const { t } = useLanguage();
 
+  const [page, setPage] = useState<"overview" | "servers" | "server" | "maintenance" | "ai">("overview");
+  const [settingsSection, setSettingsSection] = useState<"system" | "uninstall">("system");
   const [activeTab, setActiveTab] = useState<ActiveTab>("console");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRuntimesOpen, setIsRuntimesOpen] = useState(false);
 
-  return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-base)]">
-      <Sidebar
-        servers={servers}
-        activeServerId={activeServerId}
-        onSelectServer={setActiveServerId}
-        onOpenCreateModal={() => setIsCreateModalOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenRuntimes={() => setIsRuntimesOpen(true)}
-        onRenameServer={renameServer}
-        onDeleteServer={deleteServer}
-      />
+  const openServer = (server: ServerInstance, tab: ActiveTab = "console") => {
+    setActiveServerId(server.id);
+    setActiveTab(tab);
+    setPage("server");
+  };
 
-      <main className="flex-1 flex flex-col h-screen overflow-hidden">
-        {activeServer ? (
+  const openSettings = (section: "system" | "uninstall") => {
+    setSettingsSection(section);
+    setIsSettingsOpen(true);
+  };
+
+  return (
+    <div className="obs-shell">
+      <aside className="obs-sidebar">
+        <div className="obs-brand"><img src={brand} alt="" draggable={false} /><span>UvarniaHost</span></div>
+        <nav className="obs-nav">
+          <button type="button" aria-current={page === "overview" ? "page" : undefined} onClick={() => setPage("overview")}><ChartNoAxesColumn size={22} />{t.overview.title}</button>
+          <button type="button" aria-current={page === "servers" || page === "server" ? "page" : undefined} onClick={() => setPage("servers")}><Database size={22} />{t.overview.servers}</button>
+          <button type="button" aria-current={page === "maintenance" ? "page" : undefined} onClick={() => setPage("maintenance")}><Wrench size={22} />{t.overview.maintenance}</button>
+          <button type="button" aria-current={page === "ai" ? "page" : undefined} onClick={() => setPage("ai")}><Bot size={22} />{t.overview.aiAgent}</button>
+          <button type="button" onClick={() => openSettings("system")}><Settings size={22} />{t.nav.settings}</button>
+        </nav>
+        <AppUpdates />
+      </aside>
+
+      <main className="obs-main">
+        {page === "ai" ? (
+          <div className="obs-content">
+            <header className="obs-heading"><h1>{t.overview.aiAgent}</h1></header>
+            <section className="ai-agent-placeholder obs-panel">
+              <Bot size={42} />
+              <h2>{t.overview.comingSoon}</h2>
+            </section>
+          </div>
+        ) : page === "maintenance" ? (
+          <div className="obs-content">
+            <header className="obs-heading"><h1>{t.overview.maintenance}</h1></header>
+            <div className="obs-maintenance">
+              <button type="button" className="obs-panel" onClick={() => openSettings("uninstall")}><HardDrive size={25} />{t.settings.maintenance}</button>
+              <button type="button" className="obs-panel" onClick={() => setIsRuntimesOpen(true)}><Box size={25} />{t.nav.runtimes}</button>
+            </div>
+          </div>
+        ) : page === "server" && activeServer ? (
           <>
+            <div className="obs-detail-top"><button type="button" className="obs-button" onClick={() => setPage("servers")}><ChevronLeft size={17} />{t.overview.servers}</button></div>
             <ServerHeader
               server={activeServer}
               onStart={() => startServer(activeServer.id)}
@@ -69,85 +103,61 @@ const MainContent: React.FC = () => {
                 await stopServer(activeServer.id);
                 setTimeout(() => startServer(activeServer.id), 1500);
               }}
-              onDelete={() => deleteServer(activeServer.id)}
+              onDelete={async () => {
+                await deleteServer(activeServer.id);
+                setPage("servers");
+              }}
               onRename={(newName) => renameServer(activeServer.id, newName)}
             />
 
+            <div className="server-detail-workspace">
             {/* Navigation Tabs */}
-            <div className="border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 flex gap-4 overflow-x-auto shrink-0 whitespace-nowrap">
+            <div className="server-detail-nav">
               <button
                 onClick={() => setActiveTab("console")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "console"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "console" ? "page" : undefined} className="server-detail-tab"
               >
                 <Terminal className="w-3.5 h-3.5" />
                 {t.nav.console}
               </button>
               <button
                 onClick={() => setActiveTab("properties")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "properties"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "properties" ? "page" : undefined} className="server-detail-tab"
               >
                 <Sliders className="w-3.5 h-3.5" />
                 {t.nav.properties}
               </button>
               <button
                 onClick={() => setActiveTab("worlds")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "worlds"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "worlds" ? "page" : undefined} className="server-detail-tab"
               >
                 <Map className="w-3.5 h-3.5" />
                 {t.nav.worlds}
               </button>
               <button
                 onClick={() => setActiveTab("files")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "files"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "files" ? "page" : undefined} className="server-detail-tab"
               >
                 <FolderTree className="w-3.5 h-3.5" />
                 {t.nav.files}
               </button>
               <button
                 onClick={() => setActiveTab("plugins")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "plugins"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "plugins" ? "page" : undefined} className="server-detail-tab"
               >
                 <Puzzle className="w-3.5 h-3.5" />
                 {t.nav.plugins}
               </button>
               <button
                 onClick={() => setActiveTab("players")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "players"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "players" ? "page" : undefined} className="server-detail-tab"
               >
                 <Users className="w-3.5 h-3.5" />
                 {t.nav.players}
               </button>
               <button
                 onClick={() => setActiveTab("network")}
-                className={`flex items-center gap-2 py-2.5 text-xs font-medium border-b-2 transition-colors ${
-                  activeTab === "network"
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                aria-current={activeTab === "network" ? "page" : undefined} className="server-detail-tab"
               >
                 <Globe className="w-3.5 h-3.5" />
                 {t.nav.network}
@@ -155,7 +165,7 @@ const MainContent: React.FC = () => {
             </div>
 
             {/* Tab Views */}
-            <div key={activeTab} className="flex-1 overflow-hidden panel-enter">
+            <div key={activeTab} className="server-detail-content panel-enter">
               {activeTab === "console" && (
                 <ConsoleTab
                   logs={logs[activeServer.id] || []}
@@ -177,7 +187,7 @@ const MainContent: React.FC = () => {
                 <FileExplorerTab serverDirectory={activeServer.directory} />
               )}
               {activeTab === "plugins" && (
-                <PluginsTab serverDirectory={activeServer.directory} serverType={activeServer.type} />
+                <PluginsTab serverDirectory={activeServer.directory} serverType={activeServer.type} serverVersion={activeServer.version} />
               )}
               {activeTab === "players" && (
                 <PlayersTab
@@ -186,33 +196,32 @@ const MainContent: React.FC = () => {
                   isServerRunning={activeServer.status === "running"}
                 />
               )}
-              {activeTab === "network" && <NetworkTab serverPort={activeServer.port} />}
+              {activeTab === "network" && <NetworkTab key={activeServer.id + ":" + activeServer.port} serverId={activeServer.id} serverPort={activeServer.port} />}
+            </div>
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-            <ServerOff className="w-10 h-10 text-[var(--text-secondary)] opacity-40" />
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">No Server Selected</h2>
-            <p className="text-xs text-[var(--text-secondary)] max-w-sm">
-              Select an existing server from the left sidebar or create a new local Minecraft instance.
-            </p>
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="mt-2 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium transition-colors"
-            >
-              Create First Server
-            </button>
-          </div>
+          <Overview key={page} overview={page === "overview"}
+            onCreate={() => setIsCreateModalOpen(true)}
+            onOpen={openServer}
+            onFiles={(server) => openServer(server, "files")}
+          />
         )}
       </main>
 
       <CreateServerModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onServerCreated={addServer}
+        onServerCreated={(server) => {
+          addServer(server);
+          setActiveTab("console");
+          setPage("server");
+        }}
       />
 
       <SettingsModal
+        key={settingsSection}
+        initialCategory={settingsSection}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
       />
@@ -232,7 +241,7 @@ export default function App() {
         <AnimationProvider>
           <SettingsProvider>
             <ServerProvider>
-              <MainContent />
+              <WindowFrame><StartupCover><MainContent /></StartupCover></WindowFrame>
             </ServerProvider>
           </SettingsProvider>
         </AnimationProvider>

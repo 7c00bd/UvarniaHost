@@ -8,6 +8,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(process_manager)
         .manage(playit_manager)
         .invoke_handler(tauri::generate_handler![
@@ -43,9 +44,15 @@ pub fn run() {
             commands::network::get_local_ip_address,
             commands::network::get_playit_status,
             commands::network::start_playit_tunnel,
+            commands::network::control_installed_playit,
+            commands::network::create_playit_minecraft_tunnel,
             commands::network::stop_playit_tunnel,
+            commands::network::reset_playit_tunnel,
             commands::network::open_external_url,
             commands::plugins::search_modrinth,
+            commands::plugins::search_curseforge,
+            commands::plugins::install_curseforge_addon,
+            commands::plugins::import_addon_file,
             commands::plugins::install_modrinth_addon,
             commands::plugins::list_installed_addons,
             commands::plugins::toggle_addon,

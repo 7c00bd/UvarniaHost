@@ -9,6 +9,7 @@ pub async fn query_server_metrics(
     server_id: Option<String>,
     pid: Option<u32>,
     port: u16,
+    require_managed_process: Option<bool>,
     process_manager: State<'_, Arc<ProcessManager>>,
 ) -> Result<ServerLiveMetrics, String> {
     let resolved_pid = if let Some(sid) = &server_id {
@@ -16,6 +17,10 @@ pub async fn query_server_metrics(
     } else {
         pid
     };
+
+    if require_managed_process == Some(true) && resolved_pid.is_none() {
+        return Err("The managed server is not running yet".into());
+    }
 
     tokio::task::spawn_blocking(move || {
         let (cpu, memory) = if let Some(p) = resolved_pid {

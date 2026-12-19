@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { version } from "../../../package.json";
 import {
   X,
   Settings,
@@ -11,7 +12,6 @@ import {
   Check,
   ZapOff,
   Activity,
-  Zap,
   Sparkles,
   Cpu,
   Shield,
@@ -28,6 +28,7 @@ import { useSettings } from "../../context/SettingsContext";
 import { SUPPORTED_LANGUAGES } from "../../i18n";
 
 interface SettingsModalProps {
+  initialCategory?: SettingsCategory;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -44,14 +45,14 @@ interface AppStorageUsage {
   is_installed_bundle: boolean;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, initialCategory = "system" }) => {
   const { theme, setTheme, themes } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const isFr = language === "fr";
   const { mode: animationMode, setMode: setAnimationMode } = useAnimation();
   const { ramSafety, setRamSafety, hostRam, safeMaxRamMb } = useSettings();
 
-  const [activeCategory, setActiveCategory] = useState<SettingsCategory>("system");
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>(initialCategory);
   const [previewKey, setPreviewKey] = useState(0);
 
   // Storage & Uninstaller state
@@ -149,17 +150,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       desc: t.settings.animationModes.normalDesc,
       icon: Activity,
     },
-    {
-      id: "enhanced",
-      label: t.settings.animationModes.enhanced,
-      desc: t.settings.animationModes.enhancedDesc,
-      icon: Zap,
-    },
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md backdrop-anim">
-      <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="settings-shell w-full max-w-4xl h-[640px] max-h-[92vh] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col text-xs modal-anim">
+      <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="settings-shell w-full max-w-5xl h-[740px] max-h-[92vh] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col text-xs modal-anim">
         
         {/* Titlebar */}
         <div className="px-6 py-3.5 border-b border-[var(--border-color)] flex items-center justify-between bg-background/60">
@@ -252,7 +247,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 </div>
 
                 {/* Diagnostics Matériel */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-base)]">
                     <span className="text-[10px] text-[var(--text-secondary)] uppercase font-semibold block">
                       {t.settings.totalPhysicalRam}
@@ -318,7 +313,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="settings-theme-grid">
                   {themes.map((th) => {
                     const isSelected = theme === th.id;
                     return (
@@ -327,7 +322,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         aria-pressed={isSelected}
                         type="button"
                         onClick={() => setTheme(th.id)}
-                        className={`p-3.5 rounded-xl border flex flex-col gap-2.5 text-left transition-all ${
+                        className={`settings-theme-card p-3.5 rounded-xl border flex flex-col gap-2.5 text-left transition-all ${
                           isSelected
                             ? "border-accent ring-2 ring-accent/50 bg-accent/10 shadow-md"
                             : "border-[var(--border-color)] bg-[var(--bg-base)] hover:border-accent/50 hover:bg-[var(--bg-subtle)]"
@@ -346,12 +341,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                           {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
                         </div>
 
-                        {/* Preview bar */}
-                        <div
-                          className="h-2.5 w-full rounded-md border border-black/20 overflow-hidden flex"
-                          style={{ backgroundColor: th.bgPreview }}
-                        >
-                          <div className="h-full w-1/3" style={{ backgroundColor: th.color }} />
+                        <div className="settings-theme-preview" style={{ backgroundColor: th.bgPreview }} aria-hidden="true">
+                          <div className="settings-theme-preview-nav">
+                            <i style={{ backgroundColor: th.color }} /><i /><i />
+                          </div>
+                          <div className="settings-theme-preview-main">
+                            <i style={{ backgroundColor: th.color }} />
+                            <div><span /><span /></div>
+                            <b style={{ backgroundColor: th.color }} />
+                          </div>
                         </div>
                       </button>
                     );
@@ -387,7 +385,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     <Check size={15} /><i /><i />
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {animationCards.map((card) => {
                     const Icon = card.icon;
                     const isSelected = animationMode === card.id;
@@ -491,7 +489,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         UvarniaHost Desktop Engine
                       </div>
                       <div className="font-mono text-[11px] text-[var(--text-secondary)]">
-                        Version 0.1.0 · Build release native Windows
+                        {t.common.version} {version} · Windows
                       </div>
                     </div>
                   </div>

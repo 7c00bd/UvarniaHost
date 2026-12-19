@@ -185,8 +185,7 @@ body {
 /* ==========================================================================
    ANIMATION MODES SYSTEM
    Mode 1: "none" (Désactivé)
-   Mode 2: "normal" (Normal - subtil et soigné)
-   Mode 3: "enhanced" (Poussé - ressorts, rebonds, halo lumineux)
+   Mode 2: "normal" (Animations activées)
    ========================================================================== */
 
 /* --- KEYFRAMES --- */
@@ -216,10 +215,9 @@ body {
 @keyframes surface-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   .anim-normal { --motion-time: 150ms; --motion-offset: 3px; }
-  .anim-enhanced { --motion-time: 240ms; --motion-offset: 9px; }
-  :is(.anim-normal,.anim-enhanced) :is(.modal-anim,.panel-enter) { animation: surface-enter var(--motion-time) cubic-bezier(.2,.8,.2,1); }
-  :is(.anim-normal,.anim-enhanced) .backdrop-anim { animation: surface-fade 140ms ease-out; }
-  .anim-enhanced .interactive-card { transition: border-color 150ms ease, background-color 150ms ease; }
+  .anim-normal :is(.modal-anim,.panel-enter) { animation: surface-enter var(--motion-time) cubic-bezier(.2,.8,.2,1); }
+  .anim-normal .backdrop-anim { animation: surface-fade 140ms ease-out; }
+  .anim-normal .interactive-card { transition: border-color 150ms ease, background-color 150ms ease; }
 }
 .anim-none *, .anim-none *::before, .anim-none *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) {

@@ -11,14 +11,14 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ThemeMeta[] = [
-  { id: "dark", name: "Noir (Défaut)", color: "#3b82f6", bgPreview: "#09090b", isDark: true },
-  { id: "light", name: "Blanc (Clair)", color: "#2563eb", bgPreview: "#ffffff", isDark: false },
-  { id: "emerald", name: "Vert (Émeraude)", color: "#10b981", bgPreview: "#05120a", isDark: true },
-  { id: "rose", name: "Rose (Néon)", color: "#f43f5e", bgPreview: "#12060c", isDark: true },
-  { id: "purple", name: "Violet (Améthyste)", color: "#a855f7", bgPreview: "#0c0614", isDark: true },
-  { id: "blue", name: "Bleu (Océan)", color: "#0ea5e9", bgPreview: "#050d18", isDark: true },
-  { id: "red", name: "Rouge (Rubis)", color: "#ef4444", bgPreview: "#140505", isDark: true },
-  { id: "amber", name: "Orange (Ambre)", color: "#f97316", bgPreview: "#130803", isDark: true },
+  { id: "dark", name: "Obsidian", color: "#b4a0ff", bgPreview: "#11141f", isDark: true },
+  { id: "light", name: "Porcelain", color: "#5542b5", bgPreview: "#f3f4f8", isDark: false },
+  { id: "emerald", name: "Sage", color: "#a4d9b1", bgPreview: "#121e1c", isDark: true },
+  { id: "rose", name: "Rosewood", color: "#efb3ce", bgPreview: "#21191f", isDark: true },
+  { id: "purple", name: "Iris", color: "#c8b2ee", bgPreview: "#1c1929", isDark: true },
+  { id: "blue", name: "Glacier", color: "#a2c9ef", bgPreview: "#141e29", isDark: true },
+  { id: "red", name: "Terracotta", color: "#edb19c", bgPreview: "#241b19", isDark: true },
+  { id: "amber", name: "Dune", color: "#e2cb96", bgPreview: "#211f19", isDark: true },
 ];
 
 interface ThemeContextType {

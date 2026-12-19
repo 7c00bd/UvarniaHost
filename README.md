@@ -117,15 +117,24 @@ npm install
 # 3. Lancer en mode développement (Rechargement à chaud Vite + Tauri)
 npm run tauri dev
 
-# 4. Compiler la version de production (NSIS .exe et .msi)
+# 4. Compiler la version de production signée (NSIS et MSI)
+# TAURI_SIGNING_PRIVATE_KEY doit être défini avant le build.
 npm run tauri build
 ```
 
 Les installateurs finaux générés se trouveront dans :
-- `src-tauri/target/release/bundle/nsis/UvarniaHost_0.1.0_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/UvarniaHost_0.1.0_x64_en-US.msi`
+- `src-tauri/target/release/bundle/nsis/UvarniaHost_<version>_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/UvarniaHost_<version>_x64_en-US.msi`
 
 ---
+
+## Mises à jour dans l’application
+
+À partir de la version 0.2.0, les installateurs Windows vérifient les mises à jour dès l’ouverture. Une notification apparaît lorsqu’une version est disponible. L’icône **Mises à jour** donne accès aux détails et à l’installation.
+
+Pour publier une version, mets à jour `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` et `src-tauri/Cargo.lock`, puis pousse le tag correspondant, par exemple `v0.2.0`. Le workflow GitHub crée une release brouillon, génère les installateurs signés et `latest.json`, puis publie après validation du manifeste.
+
+Le dépôt doit avoir le secret Actions `TAURI_SIGNING_PRIVATE_KEY` contenant la clé privée qui correspond à la clé publique de `tauri.conf.json`. Si la clé utilise un mot de passe, ajoute aussi `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Conserve la même paire de clés pour les prochaines versions.
 
 ## 📄 Licence
 

@@ -33,6 +33,23 @@ export interface Translations {
     filter: string;
     version: string;
   };
+  overview: {
+    aiAgent: string;
+    comingSoon: string;
+    title: string;
+    subtitle: string;
+    servers: string;
+    featured: string;
+    host: string;
+    usedMemory: string;
+    runningServers: string;
+    online: string;
+    offline: string;
+    crashed: string;
+    recentActivity: string;
+    noActivity: string;
+    maintenance: string;
+  };
   nav: {
     console: string;
     properties: string;
@@ -271,8 +288,6 @@ export interface Translations {
       noneDesc: string;
       normal: string;
       normalDesc: string;
-      enhanced: string;
-      enhancedDesc: string;
     };
     testAnimation: string;
     aboutTitle: string;

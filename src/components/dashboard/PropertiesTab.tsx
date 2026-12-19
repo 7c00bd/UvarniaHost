@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ServerInstance } from "../../types/server";
 import { useServers } from "../../context/ServerContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { useSettings } from "../../context/SettingsContext";
 
 interface PropertiesTabProps {
@@ -26,6 +27,9 @@ interface PropertiesTabProps {
 }
 
 export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
+  const { language } = useLanguage();
+  const fr = language === "fr";
+  const [expanded, setExpanded] = useState<number[]>([1, 3]);
   const { updateServerConfig, reinstallServer } = useServers();
   const { ramSafety, safeMaxRamMb } = useSettings();
 
@@ -156,46 +160,24 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
   }
 
   return (
-    <div className="flex flex-col h-full bg-[var(--bg-base)] overflow-y-auto">
-      {/* Sticky Action Bar */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--border-color)] bg-[var(--bg-surface)] sticky top-0 z-10">
-        <div>
-          <h2 className="text-xs font-semibold text-[var(--text-primary)]">Server Configuration & Properties</h2>
-          <p className="text-[11px] text-[var(--text-secondary)]">
-            Configure gameplay rules, allocated hardware, JVM parameters, and automated shutdown.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {saveSuccess && (
-            <span className="flex items-center gap-1.5 text-xs text-[var(--success)] font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Settings saved.
-            </span>
-          )}
-          <button
-            onClick={handleSaveAll}
-            disabled={saving}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium transition-colors disabled:opacity-50"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {saving ? "Saving..." : "Save Configuration"}
+    <div className="server-properties">
+      <header className="server-properties-heading">
+        <h2>{fr ? "Propriétés du serveur" : "Server properties"}</h2>
+        <p>{fr ? "Configurez les ressources, le gameplay et les paramètres de votre serveur." : "Configure resources, gameplay and server settings."}</p>
+      </header>
+      <div className="server-properties-list">
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(1)} onClick={() => setExpanded(old => old.includes(1) ? old.filter(id => id !== 1) : [...old, 1])}>
+            <Cpu className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Ressources" : "Resources"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(1) ? "⌃" : "⌄"}</span>
           </button>
-        </div>
-      </div>
-
-      <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-w-6xl pb-16">
-        {/* 1. Hardware Resources: RAM & CPU with +/- */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Cpu className="w-4 h-4 text-[var(--accent)]" />
-            Allocated System Resources (RAM & CPU)
-          </div>
+          <div className="server-property-reveal" data-open={expanded.includes(1)} aria-hidden={!expanded.includes(1)} ref={element => { if (element) element.inert = !expanded.includes(1); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           {/* RAM with [-] and [+] and Safety Guard */}
           <div className="space-y-2">
             <div className="flex items-center justify-between mb-1">
               <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                Allocation Mémoire Vive (RAM Max)
+                {fr ? "RAM allouée" : "Allocated RAM"}
               </label>
               <span className="text-xs font-mono font-semibold text-[var(--accent)]">
                 {(maxRamMb / 1024).toFixed(1)} Go ({maxRamMb} Mo)
@@ -295,77 +277,20 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
               Sets <code className="font-mono text-[var(--accent)]">-XX:ActiveProcessorCount</code>. Leave 0 for OS default.
             </p>
           </div>
-        </div>
 
-        {/* 2. Automation & Environment: Auto-Stop, Java & JVM Args */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Clock className="w-4 h-4 text-[var(--accent)]" />
-            Automation & Java Runtime
-          </div>
-
-          {/* Auto-Stop after X minutes */}
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-              Auto-Stop when empty (No Players)
-            </label>
-            <select
-              value={autoStopMinutes}
-              onChange={(e) => setAutoStopMinutes(parseInt(e.target.value, 10))}
-              className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-            >
-              <option value="0">Disabled (Server keeps running)</option>
-              <option value="5">Stop after 5 minutes empty</option>
-              <option value="10">Stop after 10 minutes empty</option>
-              <option value="15">Stop after 15 minutes empty</option>
-              <option value="30">Stop after 30 minutes empty</option>
-              <option value="60">Stop after 60 minutes empty</option>
-            </select>
-            <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-              Automatically shuts down the server when 0 players are connected to save electricity and CPU.
-            </p>
-          </div>
-
-          {/* Java Runtime Executable Path */}
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-              Java Environment Executable
-            </label>
-            <input
-              type="text"
-              value={javaPath}
-              onChange={(e) => setJavaPath(e.target.value)}
-              className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono text-[11px]"
-              placeholder="e.g. C:\Program Files\Java\bin\java.exe"
-            />
-          </div>
-
-          {/* Custom JVM Arguments */}
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-              Custom JVM Startup Flags (Arguments)
-            </label>
-            <input
-              type="text"
-              value={customJvmArgs}
-              onChange={(e) => setCustomJvmArgs(e.target.value)}
-              className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono text-[11px]"
-              placeholder="e.g. -XX:+UseG1GC -Duser.timezone=Europe/Paris"
-            />
-          </div>
-        </div>
-
-        {/* 3. Gameplay Settings: Gamemode, Difficulty, Hardcore, PvP, Flight */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Sliders className="w-4 h-4 text-[var(--accent)]" />
-            Gameplay Settings
-          </div>
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(3)} onClick={() => setExpanded(old => old.includes(3) ? old.filter(id => id !== 3) : [...old, 3])}>
+            <Sliders className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Gameplay" : "Gameplay"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(3) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(3)} aria-hidden={!expanded.includes(3)} ref={element => { if (element) element.inert = !expanded.includes(3); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                Gamemode
+                {fr ? "Mode de jeu" : "Gamemode"}
               </label>
               <select
                 value={properties["gamemode"] || "survival"}
@@ -381,7 +306,7 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
 
             <div>
               <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                Difficulty
+                {fr ? "Difficulté" : "Difficulty"}
               </label>
               <select
                 value={properties["difficulty"] || "easy"}
@@ -449,14 +374,15 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
               />
             </div>
           </div>
-        </div>
 
-        {/* 4. Security, Access & Limits: Online-mode (Cracked), Whitelist, Max Players, Spawn Protection */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Shield className="w-4 h-4 text-[var(--accent)]" />
-            Access, Security & Limits
-          </div>
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(4)} onClick={() => setExpanded(old => old.includes(4) ? old.filter(id => id !== 4) : [...old, 4])}>
+            <Shield className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Accès et sécurité" : "Access and security"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(4) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(4)} aria-hidden={!expanded.includes(4)} ref={element => { if (element) element.inert = !expanded.includes(4); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           <div className="grid grid-cols-2 gap-4">
             <div className="flex items-center justify-between">
@@ -559,14 +485,74 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
               className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none font-mono"
             />
           </div>
-        </div>
 
-        {/* 5. World, Simulation & Render: View Distance, Nether, Mobs */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Radio className="w-4 h-4 text-[var(--accent)]" />
-            World & Render Settings
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(2)} onClick={() => setExpanded(old => old.includes(2) ? old.filter(id => id !== 2) : [...old, 2])}>
+            <Clock className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Java et automatisation" : "Java and automation"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(2) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(2)} aria-hidden={!expanded.includes(2)} ref={element => { if (element) element.inert = !expanded.includes(2); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
+
+          {/* Auto-Stop after X minutes */}
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+              Auto-Stop when empty (No Players)
+            </label>
+            <select
+              value={autoStopMinutes}
+              onChange={(e) => setAutoStopMinutes(parseInt(e.target.value, 10))}
+              className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+            >
+              <option value="0">Disabled (Server keeps running)</option>
+              <option value="5">Stop after 5 minutes empty</option>
+              <option value="10">Stop after 10 minutes empty</option>
+              <option value="15">Stop after 15 minutes empty</option>
+              <option value="30">Stop after 30 minutes empty</option>
+              <option value="60">Stop after 60 minutes empty</option>
+            </select>
+            <p className="text-[10px] text-[var(--text-secondary)] mt-1">
+              Automatically shuts down the server when 0 players are connected to save electricity and CPU.
+            </p>
           </div>
+
+          {/* Java Runtime Executable Path */}
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+              Java Environment Executable
+            </label>
+            <input
+              type="text"
+              value={javaPath}
+              onChange={(e) => setJavaPath(e.target.value)}
+              className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono text-[11px]"
+              placeholder="e.g. C:\Program Files\Java\bin\java.exe"
+            />
+          </div>
+
+          {/* Custom JVM Arguments */}
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+              Custom JVM Startup Flags (Arguments)
+            </label>
+            <input
+              type="text"
+              value={customJvmArgs}
+              onChange={(e) => setCustomJvmArgs(e.target.value)}
+              className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono text-[11px]"
+              placeholder="e.g. -XX:+UseG1GC -Duser.timezone=Europe/Paris"
+            />
+          </div>
+
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(5)} onClick={() => setExpanded(old => old.includes(5) ? old.filter(id => id !== 5) : [...old, 5])}>
+            <Radio className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Monde et simulation" : "World and simulation"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(5) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(5)} aria-hidden={!expanded.includes(5)} ref={element => { if (element) element.inert = !expanded.includes(5); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -661,14 +647,15 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
               />
             </div>
           </div>
-        </div>
 
-        {/* 6. Resource Pack Integration */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Globe className="w-4 h-4 text-[var(--accent)]" />
-            Server Resource Pack
-          </div>
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(6)} onClick={() => setExpanded(old => old.includes(6) ? old.filter(id => id !== 6) : [...old, 6])}>
+            <Globe className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Pack de ressources" : "Resource pack"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(6) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(6)} aria-hidden={!expanded.includes(6)} ref={element => { if (element) element.inert = !expanded.includes(6); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           <div>
             <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
@@ -708,14 +695,15 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
               className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
             />
           </div>
-        </div>
 
-        {/* 7. MOTD & Port */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)]">
-            <Server className="w-4 h-4 text-[var(--accent)]" />
-            Network Port & Description (MOTD)
-          </div>
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(7)} onClick={() => setExpanded(old => old.includes(7) ? old.filter(id => id !== 7) : [...old, 7])}>
+            <Server className="w-4 h-4 text-[var(--accent)]" /><span>{fr ? "Informations et port" : "Information and port"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(7) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(7)} aria-hidden={!expanded.includes(7)} ref={element => { if (element) element.inert = !expanded.includes(7); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           <div className="grid grid-cols-3 gap-4">
             <div className="col-span-1">
@@ -753,14 +741,15 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
               className="w-full text-xs bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] outline-none font-mono"
             />
           </div>
-        </div>
 
-        {/* 8. Maintenance: Reinstall Core Server */}
-        <div className="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold pb-2 border-b border-[var(--border-color)] text-[var(--text-primary)]">
-            <RotateCcw className="w-4 h-4 text-[var(--warning)]" />
-            Server Maintenance & Repair
-          </div>
+          </div></div></div>
+        </section>
+        <section className="server-property-section">
+          <button type="button" className="server-property-toggle" aria-expanded={expanded.includes(8)} onClick={() => setExpanded(old => old.includes(8) ? old.filter(id => id !== 8) : [...old, 8])}>
+            <RotateCcw className="w-4 h-4 text-[var(--warning)]" /><span>{fr ? "Maintenance" : "Maintenance"}</span><span className="server-property-arrow" aria-hidden="true">{expanded.includes(8) ? "⌃" : "⌄"}</span>
+          </button>
+          <div className="server-property-reveal" data-open={expanded.includes(8)} aria-hidden={!expanded.includes(8)} ref={element => { if (element) element.inert = !expanded.includes(8); }}>
+            <div className="server-property-clip"><div className="server-property-body space-y-4">
 
           <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
             If your server jar is corrupted or fails to start, you can re-install the core engine. This preserves your world saves, player data, and plugins.
@@ -774,8 +763,29 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({ server }) => {
             <RotateCcw className="w-3.5 h-3.5 text-[var(--warning)]" />
             Reinstall Server Core JAR
           </button>
-        </div>
+
+          </div></div></div>
+        </section>
       </div>
+
+      <footer className="server-properties-footer">
+        <div className="flex items-center gap-3">
+          {saveSuccess && (
+            <span className="flex items-center gap-1.5 text-xs text-[var(--success)] font-medium">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {fr ? "Modifications enregistrées" : "Settings saved."}
+            </span>
+          )}
+          <button
+            onClick={handleSaveAll}
+            disabled={saving}
+            className="obs-button obs-primary"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {saving ? (fr ? "Enregistrement…" : "Saving...") : (fr ? "Enregistrer" : "Save")}
+          </button>
+        </div>
+      </footer>
 
       {/* Reinstall Confirmation Modal */}
       {showReinstallModal && (

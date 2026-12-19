@@ -119,7 +119,7 @@ export const ServerHeader: React.FC<ServerHeaderProps> = ({
   };
 
   return (
-    <header className="h-16 border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-6 flex items-center justify-between">
+    <header className="server-detail-header">
       {/* Title & Metadata */}
       <div>
         <div className="flex items-center gap-2">

@@ -1,17 +1,16 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-export type AnimationMode = "none" | "normal" | "enhanced";
+export type AnimationMode = "none" | "normal";
 
 export interface AnimationMeta {
   id: AnimationMode;
-  nameKey: "none" | "normal" | "enhanced";
-  descKey: "noneDesc" | "normalDesc" | "enhancedDesc";
+  nameKey: "none" | "normal";
+  descKey: "noneDesc" | "normalDesc";
 }
 
 export const ANIMATION_MODES: AnimationMeta[] = [
   { id: "none", nameKey: "none", descKey: "noneDesc" },
   { id: "normal", nameKey: "normal", descKey: "normalDesc" },
-  { id: "enhanced", nameKey: "enhanced", descKey: "enhancedDesc" },
 ];
 
 interface AnimationContextType {
@@ -25,10 +24,7 @@ const AnimationContext = createContext<AnimationContextType | undefined>(undefin
 export const AnimationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mode, setModeState] = useState<AnimationMode>(() => {
     const saved = localStorage.getItem("app-animation-mode");
-    if (saved === "none" || saved === "normal" || saved === "enhanced") {
-      return saved;
-    }
-    return "normal";
+    return saved === "none" ? "none" : "normal";
   });
 
   const setMode = (newMode: AnimationMode) => {

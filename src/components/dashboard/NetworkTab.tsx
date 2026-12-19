@@ -1,597 +1,336 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  Copy,
-  Check,
-  Globe,
-  Wifi,
-  Radio,
-  ExternalLink,
-  Play,
-  Square,
-  Terminal,
-  ShieldCheck,
-  Loader2,
-  RefreshCw,
-  Info,
-  ChevronDown,
-  ChevronUp,
-  AlertTriangle,
-} from "lucide-react";
+import { Check, Copy, ExternalLink, Globe, Info, Play, Radio, Square, Terminal, Wifi } from "lucide-react";
+import { NetworkInformation } from "./NetworkInformation";
 import { useLanguage } from "../../context/LanguageContext";
 
-interface NetworkTabProps {
-  serverPort: number;
-}
-
-interface PlayitStatusPayload {
+interface PlayitStatus {
   is_running: boolean;
-  status: string; // "stopped" | "downloading" | "starting" | "waiting_claim" | "online" | "error"
+  status: "no_agent" | "invalid_agent" | "external_unavailable" | "service_stopped" | "stopped" | "starting" | "waiting_claim" | "online" | "configured" | "external" | "unconfirmed" | "error";
   claim_url: string | null;
-  tunnel_address: string | null;
+  routes: { address: string; local_port: number }[];
+  disabled_ports?: number[];
   last_log: string | null;
 }
 
-export const NetworkTab: React.FC<NetworkTabProps> = ({ serverPort }) => {
-  const { language } = useLanguage();
-  const isFr = language === "fr";
+function readSavedAddress(key: string) {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
 
-  const [localIp, setLocalIp] = useState<string>("Chargement...");
-  const [copiedField, setCopiedField] = useState<string | null>(null);
-
-  // Playit state
-  const [playitStatus, setPlayitStatus] = useState<PlayitStatusPayload>({
-    is_running: false,
-    status: "stopped",
-    claim_url: null,
-    tunnel_address: null,
-    last_log: null,
-  });
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
+export function NetworkTab({ serverId, serverPort }: { serverId: string; serverPort: number }) {
+  const { language, t } = useLanguage();
+  const fr = language === "fr";
+  const storageKey = "uvarnia.playit.address." + serverId + "." + serverPort;
+  const windows = navigator.userAgent.includes("Windows");
+  const [agentMode, setAgentMode] = useState<"managed" | "installed">(
+    () => windows && readSavedAddress("uvarnia.playit.agent_mode") === "installed" ? "installed" : "managed",
+  );
+  const managed = agentMode === "managed";
+  const [status, setStatus] = useState<PlayitStatus>();
+  const [localIp, setLocalIp] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [showInformation, setShowInformation] = useState(false);
+  const [tunnelRequested, setTunnelRequested] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
-  const [showLogs, setShowLogs] = useState<boolean>(false);
-  const [showDomainHelp, setShowDomainHelp] = useState<boolean>(false);
-  const logContainerRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState("");
+  const [saved, setSaved] = useState(() => readSavedAddress(storageKey));
 
-  // Initial data fetch & event listeners
   useEffect(() => {
-    // 1. Fetch LAN IP
-    invoke<string>("get_local_ip_address")
-      .then(setLocalIp)
-      .catch(() => setLocalIp("127.0.0.1"));
-
-    // 2. Fetch initial Playit state
-    invoke<PlayitStatusPayload>("get_playit_status")
-      .then((st) => setPlayitStatus(st))
-      .catch(() => {});
-
-    // 3. Listen for Playit status transitions
-    const unlistenStatus = listen<PlayitStatusPayload>("playit-status-changed", (event) => {
-      setPlayitStatus(event.payload);
-      setIsProcessing(false);
-    });
-
-    // 4. Listen for Playit console logs
-    const unlistenLogs = listen<string>("playit-status-log", (event) => {
-      setLogs((prev) => [...prev.slice(-300), event.payload]);
-    });
-
-    return () => {
-      unlistenStatus.then((f) => f());
-      unlistenLogs.then((f) => f());
+    let active = true;
+    let version = 0;
+    const refresh = async () => {
+      const currentVersion = ++version;
+      try {
+        const next = await invoke<PlayitStatus>("get_playit_status", { managedOnly: managed });
+        if (active && currentVersion === version) {
+          setStatus(next);
+        }
+      } catch (reason) {
+        if (active && currentVersion === version) setError(String(reason));
+      }
     };
-  }, []);
-
-  // Auto-scroll logs when open
-  useEffect(() => {
-    if (showLogs && logContainerRef.current) {
-      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
-    }
-  }, [logs, showLogs]);
-
-  const copyToClipboard = (text: string, fieldId: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldId);
-    setTimeout(() => setCopiedField(null), 2000);
-  };
-
-  const handleStartTunnel = async () => {
-    try {
-      setIsProcessing(true);
-      const res = await invoke<PlayitStatusPayload>("start_playit_tunnel");
-      setPlayitStatus(res);
-    } catch (err) {
-      setIsProcessing(false);
-      setPlayitStatus((prev) => ({
-        ...prev,
-        status: "error",
-        last_log: String(err),
-      }));
-    }
-  };
-
-  const handleStopTunnel = async () => {
-    try {
-      setIsProcessing(true);
-      await invoke("stop_playit_tunnel");
-      setPlayitStatus((prev) => ({
-        ...prev,
-        is_running: false,
-        status: "stopped",
-      }));
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleOpenUrl = (url: string) => {
-    invoke("open_external_url", { url }).catch(() => {
-      window.open(url, "_blank");
+    const statusListener = listen<PlayitStatus>("playit-status-changed", ({ payload }) => {
+      if (!active) return;
+      if (!managed) return;
+      version++;
+      setStatus(payload);
     });
+    statusListener.then(refresh, refresh);
+    const logsListener = listen<string>("playit-status-log", ({ payload }) => {
+      if (active && managed) setLogs((previous) => [...previous.slice(-99), payload]);
+    });
+    const timer = window.setInterval(refresh, 3000);
+    invoke<string>("get_local_ip_address").then((ip) => {
+      if (active) setLocalIp(ip);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      for (const listener of [statusListener, logsListener]) {
+        listener.then((remove) => remove()).catch(() => undefined);
+      }
+    };
+  }, [managed]);
+
+  useEffect(() => {
+    setSaved(readSavedAddress(storageKey));
+    setCopied("");
+  }, [storageKey]);
+
+  const addresses = status?.status === "online" || status?.status === "configured" || status?.status === "external"
+    ? [...new Set(status.routes.filter((route) => route.local_port === serverPort).map((route) => route.address))]
+    : [];
+  const firstAddress = addresses[0];
+
+  useEffect(() => {
+    if (!firstAddress) return;
+    setTunnelRequested(false);
+    try {
+      localStorage.setItem(storageKey, firstAddress);
+    } catch (reason) {
+      console.warn("Could not save Playit address", reason);
+    }
+    setSaved(firstAddress);
+  }, [firstAddress, storageKey]);
+
+  const run = async (command: string, args?: Record<string, unknown>) => {
+    setError("");
+    try {
+      await invoke(command, args);
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const toggle = async (stop: boolean) => {
+    setBusy(true);
+    setCopied("");
+    if (!stop) setLogs([]);
+    try {
+      if (managed) {
+        await run(stop ? "stop_playit_tunnel" : "start_playit_tunnel");
+      } else {
+        await run("control_installed_playit", { start: !stop });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("reset_playit_tunnel");
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("uvarnia.playit.address.")) localStorage.removeItem(key);
+      }
+      setSaved("");
+      setCopied("");
+      setLogs([]);
+      setConfirmReset(false);
+      await invoke("start_playit_tunnel");
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const selectAgent = (mode: "managed" | "installed") => {
+    localStorage.setItem("uvarnia.playit.agent_mode", mode);
+    setStatus(undefined);
+    setError("");
+    setLogs([]);
+    setConfirmReset(false);
+    setAgentMode(mode);
+    setTunnelRequested(false);
+    setShowInformation(false);
+  };
+
+  const createTunnel = async () => {
+    setBusy(true);
+    try {
+      setError("");
+      await invoke("create_playit_minecraft_tunnel", { serverPort });
+      setTunnelRequested(true);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (value: string) => {
+    setError("");
+    setCopied("");
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(value);
+    } catch {
+      setError(fr ? "Copie impossible. Sélectionne l’adresse pour la copier." : "Could not copy. Select the address to copy it manually.");
+    }
+  };
+
+  const addressField = (address: string) => (
+    <div key={address} className="network-address">
+      <input readOnly value={address} aria-label={fr ? "Adresse Minecraft" : "Minecraft address"} onFocus={(event) => event.target.select()} />
+      <button type="button" className="obs-button" onClick={() => void copy(address)}>
+        {copied === address ? <Check size={16} /> : <Copy size={16} />}
+        {copied === address ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy")}
+      </button>
+    </div>
+  );
+
+  const current = status?.status;
+  const claimUrl = status?.claim_url;
+  const tunnelDisabled = status?.disabled_ports?.includes(serverPort);
+  const running = status?.is_running ?? false;
+  const statusText = {
+    no_agent: fr ? "Aucun agent associé" : "No linked agent",
+    invalid_agent: fr ? "Association expirée" : "Agent link expired",
+    external_unavailable: fr ? "Service indisponible" : "Service unavailable",
+    service_stopped: fr ? "Service arrêté ou absent" : "Service stopped or missing",
+    stopped: fr ? "Agent arrêté" : "Agent stopped",
+    starting: fr ? "Connexion à Playit…" : "Connecting to Playit…",
+    waiting_claim: fr ? "Association requise" : "Link required",
+    online: fr ? "Agent connecté" : "Agent connected",
+    external: fr ? "Service Playit connecté" : "Playit service connected",
+    configured: fr ? "Configuration récupérée" : "Configuration retrieved",
+    unconfirmed: fr ? "Connexion non confirmée" : "Connection unconfirmed",
+    error: fr ? "Agent interrompu" : "Agent interrupted",
   };
 
   return (
-    <div className="p-6 max-w-4xl space-y-6 text-xs bg-background h-full overflow-y-auto">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-text-primary">
-              {isFr ? "Accès Réseau & Multijoueur" : "Network & Multiplayer Access"}
-            </h2>
-          </div>
-          <p className="text-[11px] text-text-secondary mt-0.5">
-            {isFr
-              ? "Connectez des joueurs à votre serveur : à distance via Internet (Playit.gg) ou chez vous en réseau local (Wi-Fi / LAN)."
-              : "Connect players to your server: remotely over the Internet (Playit.gg) or at home via local network (Wi-Fi / LAN)."}
-          </p>
-        </div>
-      </div>
+    <div className="obs-content network-content">
+      <header className="obs-heading">
+        <h1>{t.nav.network}</h1>
+        <p>{fr ? "Retrouve les adresses à partager pour ce serveur Minecraft." : "Find the addresses players can use to join this Minecraft server."}</p>
+      </header>
 
-      {/* SECTION 1: ACCÈS PUBLIC INTERNET (PLAYIT.GG) */}
-      <div className="p-5 rounded-xl border border-border bg-surface space-y-4">
-        {/* Card Header & Status Badge */}
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-accent/10 border border-accent/20 text-accent">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="font-semibold text-xs text-text-primary flex items-center gap-2">
-                {isFr ? "Accès Public à Distance (Playit.gg)" : "Public Remote Access (Playit.gg)"}
-                <span className="text-[10px] font-normal text-text-secondary">
-                  {isFr ? "· Pour jouer avec des amis sur Internet" : "· For playing with friends over the Internet"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Status Badge */}
-          <div className="flex items-center gap-2">
-            {playitStatus.status === "online" && (
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {isFr ? "En Ligne & Connecté" : "Online & Connected"}
-              </span>
-            )}
-            {playitStatus.status === "waiting_claim" && (
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20 animate-pulse">
-                <AlertTriangle className="w-3 h-3" />
-                {isFr ? "Liaison Requise (1re fois)" : "Pairing Required"}
-              </span>
-            )}
-            {(playitStatus.status === "starting" || playitStatus.status === "downloading") && (
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                {playitStatus.status === "downloading"
-                  ? isFr ? "Téléchargement..." : "Downloading..."
-                  : isFr ? "Connexion..." : "Connecting..."}
-              </span>
-            )}
-            {playitStatus.status === "stopped" && (
-              <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-subtle text-text-secondary border border-border">
-                {isFr ? "Inactif (Arrêté)" : "Inactive"}
-              </span>
-            )}
-            {playitStatus.status === "error" && (
-              <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                {isFr ? "Erreur" : "Error"}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Short human explanation */}
-        <p className="text-[11px] text-text-secondary leading-relaxed">
-          {isFr
-            ? "Permet à vos amis de se connecter à votre serveur depuis chez eux sans ouvrir aucun port sur votre box internet (Livebox, Freebox, SFR, Bouygues). Votre adresse IP personnelle reste masquée et protégée."
-            : "Allows friends to connect to your server from anywhere without opening any router ports. Your personal IP address stays hidden and protected."}
-        </p>
-
-        {/* STATE 1: STOPPED */}
-        {playitStatus.status === "stopped" && (
-          <div className="space-y-3.5 pt-1">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleStartTunnel}
-                disabled={isProcessing}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-all shadow-sm disabled:opacity-50"
-              >
-                {isProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                {isFr ? "Démarrer l'accès public" : "Start Public Tunnel"}
-              </button>
-            </div>
-
-            {/* 3-step simplified explanation */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
-              <div className="p-3 rounded-lg border border-border bg-base space-y-1">
-                <div className="flex items-center gap-2 font-semibold text-text-primary text-[11px]">
-                  <span className="w-4 h-4 rounded-full bg-accent/10 border border-accent/20 text-accent flex items-center justify-center text-[10px] font-bold">1</span>
-                  {isFr ? "Cliquez sur Démarrer" : "Click Start"}
-                </div>
-                <p className="text-[10px] text-text-secondary leading-normal">
-                  {isFr
-                    ? "UvarniaHost démarre l'agent de tunneling Playit sécurisé."
-                    : "UvarniaHost starts the secure Playit tunnel in the background."}
-                </p>
-              </div>
-
-              <div className="p-3 rounded-lg border border-border bg-base space-y-1">
-                <div className="flex items-center gap-2 font-semibold text-text-primary text-[11px]">
-                  <span className="w-4 h-4 rounded-full bg-accent/10 border border-accent/20 text-accent flex items-center justify-center text-[10px] font-bold">2</span>
-                  {isFr ? "Liez en 1 clic (1re fois)" : "1-Click Link (1st time)"}
-                </div>
-                <p className="text-[10px] text-text-secondary leading-normal">
-                  {isFr
-                    ? "Une seule fois : validez l'association gratuite sur Playit.gg."
-                    : "One time only: confirm the free pairing on Playit.gg in browser."}
-                </p>
-              </div>
-
-              <div className="p-3 rounded-lg border border-border bg-base space-y-1">
-                <div className="flex items-center gap-2 font-semibold text-text-primary text-[11px]">
-                  <span className="w-4 h-4 rounded-full bg-accent/10 border border-accent/20 text-accent flex items-center justify-center text-[10px] font-bold">3</span>
-                  {isFr ? "Partagez l'adresse" : "Share the Address"}
-                </div>
-                <p className="text-[10px] text-text-secondary leading-normal">
-                  {isFr
-                    ? "Vos amis collent l'adresse dans Minecraft et jouent avec vous !"
-                    : "Friends paste the address directly into Minecraft and join you!"}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* STATE 2: STARTING / DOWNLOADING */}
-        {(playitStatus.status === "starting" || playitStatus.status === "downloading") && (
-          <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <Loader2 className="w-5 h-5 animate-spin text-accent shrink-0" />
-              <div>
-                <span className="font-semibold text-xs text-text-primary">
-                  {playitStatus.status === "downloading"
-                    ? (isFr ? "Téléchargement de l'exécutable officiel Playit..." : "Downloading official Playit binary...")
-                    : (isFr ? "Connexion au réseau de tunneling sécurisé..." : "Connecting to secure tunneling network...")}
-                </span>
-                <p className="text-[11px] text-text-secondary mt-0.5">
-                  {isFr
-                    ? "Cette opération ne prend que quelques secondes."
-                    : "This only takes a few moments."}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={handleStopTunnel}
-              disabled={isProcessing}
-              className="px-3 py-1.5 rounded-lg border border-border hover:bg-subtle text-text-secondary hover:text-text-primary transition-colors text-xs shrink-0"
-            >
-              {isFr ? "Annuler" : "Cancel"}
-            </button>
-          </div>
-        )}
-
-        {/* STATE 3: WAITING CLAIM (ONE-TIME ACCOUNT PAIRING) */}
-        {playitStatus.status === "waiting_claim" && playitStatus.claim_url && (
-          <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
-              <ShieldCheck className="w-4 h-4" />
-              {isFr
-                ? "Liaison du serveur requise (gratuit et en 1 seul clic)"
-                : "One-Time Account Pairing Required"}
-            </div>
-            <p className="text-[11px] text-text-secondary leading-relaxed">
-              {isFr
-                ? "Pour vous attribuer une adresse permanente et gratuite, Playit demande de lier ce serveur à votre compte. Cliquez sur le bouton ci-dessous pour ouvrir la page de validation dans votre navigateur (100% gratuit, sans carte bancaire ni abonnement)."
-                : "To assign your server a permanent free address, Playit needs to link this server to an account. Click the button below to confirm the one-time link in your web browser."}
-            </p>
-
-            <div className="flex items-center flex-wrap gap-2 pt-1">
-              <button
-                onClick={() => handleOpenUrl(playitStatus.claim_url!)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-black text-xs font-bold transition-colors shadow-sm"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {isFr ? "Lier mon serveur sur Playit.gg" : "Open Link in Browser"}
-              </button>
-
-              <button
-                onClick={() => copyToClipboard(playitStatus.claim_url!, "claim")}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-base hover:bg-subtle text-text-primary text-xs transition-colors"
-              >
-                {copiedField === "claim" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedField === "claim" ? (isFr ? "Lien copié !" : "Copied!") : (isFr ? "Copier le lien" : "Copy Link")}
-              </button>
-
-              <button
-                onClick={handleStopTunnel}
-                disabled={isProcessing}
-                className="ml-auto px-3 py-2 rounded-lg border border-border hover:bg-subtle text-rose-400 hover:text-rose-300 text-xs transition-colors"
-              >
-                {isFr ? "Annuler" : "Cancel"}
-              </button>
-            </div>
-
-            <p className="text-[10px] text-text-secondary italic">
-              {isFr
-                ? "Astuce : Dès que vous avez validé sur le site web, UvarniaHost détecte la liaison automatiquement et affiche votre adresse de jeu."
-                : "Tip: Once you confirm on the webpage, UvarniaHost will automatically detect it and reveal your server address."}
-            </p>
-          </div>
-        )}
-
-        {/* STATE 4: ONLINE & READY */}
-        {playitStatus.status === "online" && playitStatus.tunnel_address && (
-          <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
-                <Radio className="w-4 h-4 animate-pulse" />
-                {isFr ? "Adresse publique prête à être partagée !" : "Public Server Address (Online)"}
-              </div>
-              <button
-                onClick={handleStopTunnel}
-                disabled={isProcessing}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs border border-border bg-base hover:bg-subtle text-rose-400 hover:text-rose-300 rounded-lg transition-colors"
-                title={isFr ? "Arrêter l'accès public" : "Stop Tunnel"}
-              >
-                <Square className="w-3 h-3" />
-                {isFr ? "Couper l'accès public" : "Stop Tunnel"}
-              </button>
-            </div>
-
-            <p className="text-[11px] text-text-secondary leading-relaxed">
-              {isFr
-                ? "Donnez cette adresse à vos amis. Ils peuvent la coller directement dans Minecraft pour vous rejoindre :"
-                : "Share this address with your friends. They can paste it directly into their Minecraft Multiplayer menu:"}
-            </p>
-
-            {/* Address Display & Copy Button */}
-            <div className="flex items-center flex-wrap gap-2">
-              <input
-                type="text"
-                readOnly
-                value={playitStatus.tunnel_address}
-                className="flex-1 min-w-[280px] px-3.5 py-2 font-mono text-xs font-bold bg-subtle border border-emerald-500/40 rounded-lg text-emerald-300 outline-none select-all"
-              />
-              <button
-                onClick={() => copyToClipboard(playitStatus.tunnel_address!, "tunnel")}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors shadow-sm"
-              >
-                {copiedField === "tunnel" ? <Check className="w-3.5 h-3.5 text-emerald-200" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedField === "tunnel" ? (isFr ? "Adresse copiée !" : "Copied!") : (isFr ? "Copier l'adresse" : "Copy Address")}
-              </button>
-            </div>
-
-            {/* How to join guide for friends */}
-            <div className="p-3 rounded-lg bg-base border border-border flex items-start gap-2.5 text-[11px]">
-              <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <span className="font-semibold text-text-primary">
-                  {isFr ? "Comment vos amis se connectent :" : "How your friends connect:"}
-                </span>
-                <p className="text-text-secondary">
-                  {isFr
-                    ? "Dans Minecraft, ils vont dans 'Multijoueur' > 'Connexion directe' (ou 'Nouveau serveur') et collent l'adresse ci-dessus. Aucune manipulation de box n'est requise de leur côté non plus."
-                    : "In Minecraft, they go to 'Multiplayer' > 'Direct Connection' (or 'Add Server') and paste the address above. No port forwarding needed for them either."}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* STATE 5: ERROR */}
-        {playitStatus.status === "error" && (
-          <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 flex items-center justify-between gap-4">
-            <div className="text-xs text-rose-400 space-y-0.5">
-              <span className="font-bold">
-                {isFr ? "Le tunnel a rencontré une erreur." : "Tunnel encountered an error."}
-              </span>
-              <p className="text-[11px] text-text-secondary">
-                {playitStatus.last_log || (isFr ? "Consultez les logs ci-dessous pour plus de détails." : "Check logs below for details.")}
-              </p>
-            </div>
-            <button
-              onClick={handleStartTunnel}
-              disabled={isProcessing}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition-colors shrink-0"
-            >
-              <RefreshCw className="w-3 h-3" />
-              {isFr ? "Réessayer" : "Retry"}
-            </button>
-          </div>
-        )}
-
-        {/* Collapsible Tunnel Daemon Logs */}
-        <div className="pt-2 border-t border-border">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => setShowLogs(!showLogs)}
-              className="flex items-center gap-1.5 text-[11px] text-text-secondary hover:text-text-primary transition-colors font-medium"
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              {showLogs
-                ? (isFr ? "Masquer les logs du tunnel" : "Hide Tunnel Logs")
-                : (isFr ? "Afficher les logs en direct du tunnel" : "View Live Tunnel Logs")}
-            </button>
-            {logs.length > 0 && (
-              <span className="text-[10px] text-text-secondary font-mono">
-                {logs.length} {isFr ? "lignes" : "lines"}
-              </span>
-            )}
-          </div>
-
-          {showLogs && (
-            <div
-              ref={logContainerRef}
-              className="mt-3 p-3 rounded-lg bg-base border border-border font-mono text-[11px] text-text-secondary max-h-48 overflow-y-auto space-y-0.5"
-            >
-              {logs.length === 0 ? (
-                <div className="italic text-text-secondary/60">
-                  {isFr ? "Aucun log enregistré pour l'instant." : "No tunnel logs recorded yet."}
-                </div>
-              ) : (
-                logs.map((log, idx) => (
-                  <div key={idx} className="break-all whitespace-pre-wrap leading-tight">
-                    {log}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* SECTION 2: RÉSEAU LOCAL (LAN) */}
-      <div className="p-5 rounded-xl border border-border bg-surface space-y-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-lg bg-accent/10 border border-accent/20 text-accent">
-            <Wifi className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="font-semibold text-xs text-text-primary flex items-center gap-2">
-              {isFr ? "Réseau Local (Wi-Fi / LAN à la maison)" : "Local Network Access (Wi-Fi / LAN)"}
-            </div>
-            <p className="text-[11px] text-text-secondary mt-0.5">
-              {isFr
-                ? "Réservé aux personnes connectées à la même box Wi-Fi ou au même routeur que vous (famille, colocataires dans la même maison)."
-                : "For players connected to the same home Wi-Fi or Ethernet router network as you."}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center flex-wrap gap-2">
-          <input
-            type="text"
-            readOnly
-            value={`${localIp}:${serverPort}`}
-            className="w-72 px-3.5 py-1.5 font-mono text-xs bg-subtle border border-border rounded-lg text-text-primary outline-none select-all"
-          />
-          <button
-            onClick={() => copyToClipboard(`${localIp}:${serverPort}`, "lan")}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-border bg-subtle hover:bg-base text-text-primary text-xs transition-colors"
-          >
-            {copiedField === "lan" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedField === "lan" ? (isFr ? "Adresse copiée !" : "Copied!") : (isFr ? "Copier l'adresse locale" : "Copy LAN IP")}
-          </button>
-        </div>
-
-        <p className="text-[10px] text-text-secondary">
-          {isFr
-            ? "Important : Cette adresse ne fonctionnera pas pour des amis qui jouent depuis chez eux. Pour eux, utilisez l'accès public Playit.gg ci-dessus."
-            : "Note: This local IP will not work for friends outside your home network. Use the Playit.gg public tunnel above for them."}
-        </p>
-      </div>
-
-      {/* SECTION 3: NOM DE DOMAINE PERSONNALISÉ (OPTIONNEL) */}
-      <div className="p-5 rounded-xl border border-border bg-surface space-y-3">
-        <button
-          onClick={() => setShowDomainHelp(!showDomainHelp)}
-          className="w-full flex items-center justify-between text-left group"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-accent/10 border border-accent/20 text-accent">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="font-semibold text-xs text-text-primary group-hover:text-accent transition-colors flex items-center gap-2">
-                {isFr ? "Optionnel : Utiliser votre propre nom de domaine" : "Optional: Use a Custom Domain"}
-                <span className="text-[10px] font-normal text-text-secondary font-mono">
-                  (ex: play.monserveur.fr)
-                </span>
-              </div>
-              <p className="text-[11px] text-text-secondary mt-0.5">
-                {isFr
-                  ? "Associez gratuitement un nom de domaine que vous possédez (OVH, Cloudflare, Namecheap, etc.) à votre serveur."
-                  : "Link your own domain (e.g. from Cloudflare, OVH, Namecheap) to this server."}
-              </p>
-            </div>
-          </div>
-          {showDomainHelp ? (
-            <ChevronUp className="w-4 h-4 text-text-secondary shrink-0" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-text-secondary shrink-0" />
-          )}
+      <nav className="network-sections" aria-label={t.nav.network}>
+        <button type="button" className={showInformation ? "obs-button" : "obs-button obs-primary"} aria-pressed={!showInformation} onClick={() => setShowInformation(false)}>
+          <Globe size={16} />{fr ? "Connexion" : "Connection"}
         </button>
-
-        {showDomainHelp && (
-          <div className="pt-3 border-t border-border space-y-3">
-            <p className="text-[11px] text-text-secondary leading-relaxed">
-              {isFr
-                ? "Playit.gg permet d'associer gratuitement votre propre nom de domaine. Pour cela :"
-                : "Playit.gg allows you to bind your custom domain for free in 2 steps:"}
-            </p>
-
-            <ol className="list-decimal list-inside space-y-1.5 text-[11px] text-text-secondary">
-              <li>
-                {isFr ? (
-                  <>Rendez-vous sur la console Playit et ajoutez votre domaine personnalisé.</>
-                ) : (
-                  <>Go to Playit.gg dashboard and add your custom domain.</>
-                )}
-              </li>
-              <li>
-                {isFr ? (
-                  <>Chez votre hébergeur DNS (Cloudflare, OVH, etc.), créez un enregistrement SRV ou CNAME pointant vers votre tunnel Playit :</>
-                ) : (
-                  <>On your DNS provider (Cloudflare, OVH, etc.), create a CNAME or SRV record pointing to your Playit tunnel address:</>
-                )}
-              </li>
-            </ol>
-
-            {/* DNS SRV Example Card */}
-            <div className="p-3 rounded-lg bg-base border border-border space-y-1.5 font-mono text-[11px]">
-              <div className="text-text-primary font-bold text-[10px] uppercase tracking-wider">
-                {isFr ? "Exemple d'enregistrement DNS SRV Minecraft :" : "Example Minecraft SRV Record:"}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-text-secondary text-[10px]">
-                <div>
-                  <span className="text-text-primary font-semibold">Service :</span> <span className="text-accent">_minecraft</span>
-                </div>
-                <div>
-                  <span className="text-text-primary font-semibold">Protocole :</span> <span className="text-accent">_tcp</span>
-                </div>
-                <div>
-                  <span className="text-text-primary font-semibold">Nom / Host :</span> <span className="text-accent">play</span>
-                </div>
-                <div>
-                  <span className="text-text-primary font-semibold">Port :</span> <span className="text-accent">{serverPort}</span>
-                </div>
+        <button type="button" className={showInformation ? "obs-button obs-primary" : "obs-button"} aria-pressed={showInformation} onClick={() => setShowInformation(true)}>
+          <Info size={16} />{fr ? "Informations" : "Information"}
+        </button>
+      </nav>
+      {showInformation ? <NetworkInformation fr={fr} windows={windows} port={serverPort} onChoose={selectAgent}
+        onOpenUrl={(url) => void run("open_external_url", { url })} /> : <>
+      <div className="network-grid">
+        <section className="obs-panel network-public">
+          <header className="obs-panel-head">
+            <h2><Globe size={21} />{fr ? "Accès Internet" : "Internet access"}</h2>
+            <span className="obs-status" data-status={(current === "online" || current === "external") ? "running" : current === "error" ? "crashed" : undefined} role="status">
+              {current ? statusText[current] : (fr ? "Vérification…" : "Checking…")}
+            </span>
+          </header>
+          <div className="network-connection">
+            <label htmlFor="playit-agent-choice">{fr ? "Agent Playit" : "Playit agent"}</label>
+            <select id="playit-agent-choice" className="obs-button" value={agentMode} disabled={busy}
+              onChange={(event) => selectAgent(event.target.value === "installed" ? "installed" : "managed")}>
+              <option value="managed">{fr ? "Agent intégré · recommandé sans Playit" : "Built-in agent · recommended without Playit"}</option>
+              {windows && <option value="installed">{fr ? "Service Playit installé sur Windows" : "Installed Playit Windows service"}</option>}
+            </select>
+            {managed && <p>{fr ? "Tu as seulement besoin d’un navigateur pour confirmer l’association." : "You only need a browser to approve the link."}</p>}
+          </div>
+          {current === "invalid_agent" && <p role="status">{fr
+            ? (managed ? "Playit refuse la clé de cet agent. Clique sur Réassocier pour obtenir un nouveau lien." : "Playit refuse la clé du service installé. Tu peux choisir Agent UvarniaHost pour obtenir un nouveau lien.")
+            : (managed ? "Playit rejected this agent key. Relink it to get a new link." : "Playit rejected the installed service key. Choose UvarniaHost agent to get a new link.")}</p>}
+          {current === "no_agent" && <p>{fr ? "Choisis Agent UvarniaHost pour créer un lien d’association, ou associe le service depuis l’application Playit." : "Choose the UvarniaHost agent to create a linking URL, or link the installed service in the Playit app."}</p>}
+          {addresses.length > 0 ? (
+            <div className="network-connection">
+              <strong>{fr ? "Adresse publique à partager" : "Public address to share"}</strong>
+              {addresses.map(addressField)}
+              {current === "configured" && <p>{fr ? "Adresse récupérée auprès de Playit. La connexion depuis Minecraft reste à vérifier." : "Address retrieved from Playit. Joining from Minecraft is still unverified."}</p>}
+            </div>
+          ) : saved ? (
+            <div className="network-connection">
+              <strong>{fr ? "Dernière adresse détectée" : "Last detected address"}</strong>
+              {addressField(saved)}
+              <p>{fr ? "Cette adresse est mémorisée. Le tunnel de ce serveur n’est pas confirmé actuellement." : "This address is saved. The tunnel for this server is currently unconfirmed."}</p>
+            </div>
+          ) : null}
+          {current === "waiting_claim" && claimUrl && (
+            <div className="network-connection">
+              <p>{fr ? "Associe l’agent à ton compte Playit. UvarniaHost détectera ensuite les tunnels automatiquement." : "Link the agent to your Playit account. UvarniaHost will then detect tunnels automatically."}</p>
+              <div className="network-guide-actions">
+                <button type="button" className="obs-button obs-primary" onClick={() => void run("open_external_url", { url: claimUrl })}>
+                  <ExternalLink size={16} />{fr ? "Ouvrir le lien d’association" : "Open linking URL"}
+                </button>
+                <button type="button" className="obs-button" onClick={() => void copy(claimUrl)}>
+                  {copied === claimUrl ? <Check size={16} /> : <Copy size={16} />}
+                  {copied === claimUrl ? (fr ? "Lien copié" : "Link copied") : (fr ? "Copier le lien" : "Copy URL")}
+                </button>
               </div>
             </div>
-
-            <div className="pt-1">
-              <button
-                onClick={() => handleOpenUrl("https://playit.gg/manage")}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-subtle hover:bg-base text-text-primary text-xs transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {isFr ? "Gérer mes domaines sur Playit.gg" : "Manage Domains on Playit.gg"}
+          )}
+          {(current === "online" || current === "configured" || current === "external") && addresses.length === 0 && (
+            <div className="network-connection">
+              {managed && !tunnelDisabled && <button type="button" className="obs-button obs-primary" disabled={busy || tunnelRequested} onClick={() => void createTunnel()}>{fr ? "Créer le tunnel Minecraft automatiquement" : "Create Minecraft tunnel automatically"}</button>}
+              {tunnelRequested && <p role="status">{fr ? "Tunnel créé. En attente de l’adresse publique…" : "Tunnel created. Waiting for the public address…"}</p>}
+              <p>{tunnelDisabled ? (fr ? "Le tunnel de ce serveur est désactivé dans Playit. Réactive-le dans ton compte Playit." : "This server’s tunnel is disabled. Enable it in your Playit account.") : <>{fr ? "Aucun tunnel Minecraft Java ou TCP actif ne cible ce serveur. Dans Playit, crée un tunnel vers" : "No active Minecraft Java or TCP tunnel targets this server. In Playit, create a tunnel to"} <code>127.0.0.1:{serverPort}</code>.</>}</p>
+              <button type="button" className="obs-button" onClick={() => void run("open_external_url", { url: "https://playit.gg/account/tunnels" })}>
+                <ExternalLink size={16} />{fr ? "Configurer le tunnel" : "Configure tunnel"}
               </button>
             </div>
+          )}
+          {current === "starting" && <p>{fr ? "Recherche d’un tunnel Playit en cours…" : "Looking for a Playit tunnel…"}</p>}
+          {current === "stopped" && !saved && <p>{fr ? "Démarre Playit pour récupérer l’adresse que tes amis utiliseront dans Minecraft." : "Start Playit to retrieve the address your friends can use in Minecraft."}</p>}
+          {current === "unconfirmed" && (
+            <p>{fr ? "Playit tourne, mais l’état du tunnel n’a pas pu être confirmé. La vérification continue en arrière-plan." : "Playit is running, but the tunnel status could not be confirmed. Checks continue in the background."}</p>
+          )}
+          <div className="obs-actions">
+            <button type="button" className="obs-button obs-primary" disabled={busy || (!current && !error)} onClick={() => void toggle(running)}>
+              {running ? <Square size={16} /> : <Play size={16} />}
+              {running
+                ? (managed ? (fr ? "Arrêter l’agent" : "Stop agent") : (fr ? "Arrêter le service Playit" : "Stop Playit service"))
+                : (managed ? (fr ? "Démarrer ou associer l’agent" : "Start or link agent") : (fr ? "Démarrer le service Playit" : "Start Playit service"))}
+            </button>
+            {managed && <button type="button" className="obs-button" disabled={busy || confirmReset} onClick={() => setConfirmReset(true)}>
+              {fr ? "Réassocier l’agent" : "Relink agent"}
+            </button>}
+            {!managed && <button type="button" className="obs-button" onClick={() => void run("open_external_url", { url: "https://playit.gg/account/tunnels" })}>
+              <ExternalLink size={16} />{fr ? "Gérer les tunnels Playit" : "Manage Playit tunnels"}
+            </button>}
           </div>
-        )}
+          {confirmReset && (
+            <div className="network-connection">
+              <p>{fr ? "L’agent d’UvarniaHost va redémarrer avec une nouvelle association. Les adresses mémorisées seront effacées. Tes tunnels existants resteront dans ton compte Playit." : "UvarniaHost will restart Playit with a new link. Saved addresses will be cleared. Existing tunnels will remain in your Playit account."}</p>
+              <div className="obs-actions">
+                <button type="button" className="obs-button obs-primary" disabled={busy} onClick={() => void reset()}>{fr ? "Confirmer la réinitialisation" : "Confirm reset"}</button>
+                <button type="button" className="obs-button" disabled={busy} onClick={() => setConfirmReset(false)}>{fr ? "Annuler" : "Cancel"}</button>
+              </div>
+            </div>
+          )}
+          {(error || current === "error") && <p role="alert" className="network-error">{error || status?.last_log || (fr ? "Playit s’est arrêté." : "Playit stopped.")}</p>}
+        </section>
+
+        <section className="obs-panel network-local">
+          <header className="obs-panel-head"><h2><Wifi size={21} />{fr ? "Réseau local" : "Local network"}</h2></header>
+          <p>{fr ? "Pour les joueurs sur le même réseau Wi-Fi ou Ethernet." : "For players on the same Wi-Fi or Ethernet network."}</p>
+          {localIp ? addressField(localIp + ":" + serverPort) : <p>{t.settings.unavailable}</p>}
+          <div className="network-connection">
+            <strong><Radio size={16} />{fr ? "Sur cet ordinateur" : "On this computer"}</strong>
+            {addressField("localhost:" + serverPort)}
+          </div>
+        </section>
       </div>
+
+      <details className="obs-panel network-diagnostics">
+        <summary><Terminal size={18} />{fr ? "Diagnostic Playit" : "Playit diagnostics"}</summary>
+        <pre>{logs.length ? logs.join("\n") : status?.last_log || (fr ? "Aucun message pour le moment." : "No messages yet.")}</pre>
+      </details>
+      </>}
+      {showInformation && error && <p role="alert" className="network-error">{error}</p>}
     </div>
   );
-};
+}

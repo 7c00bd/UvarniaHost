@@ -1,0 +1,68 @@
+name: Release UvarniaHost for Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $npm = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tauri -notmatch '^\d+\.\d+\.\d+$' -or $tauri -ne $npm -or $env:GITHUB_REF_NAME -ne "v$tauri") {
+            throw 'The release tag must match the stable version in tauri.conf.json and package.json.'
+          }
+
+      - run: npm ci
+
+      - name: Build signed installers and upload to draft
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: UvarniaHost ${{ github.ref_name }}
+          generateReleaseNotes: true
+          releaseDraft: true
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: --bundles nsis,msi
+
+      - name: Validate updater manifest and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download $env:GITHUB_REF_NAME --pattern latest.json --dir $env:RUNNER_TEMP --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $manifest = Get-Content (Join-Path $env:RUNNER_TEMP 'latest.json') -Raw | ConvertFrom-Json
+          if ("v$($manifest.version)" -ne $env:GITHUB_REF_NAME) { throw 'Incorrect updater manifest version.' }
+          foreach ($bundle in 'windows-x86_64-nsis', 'windows-x86_64-msi') {
+            $entry = $manifest.platforms.$bundle
+            if (-not $entry.signature -or $entry.url -notlike 'https://github.com/7c00bd/UvarniaHost/releases/download/*') {
+              throw "Missing or invalid signed update for $bundle."
+            }
+          }
+          gh release edit $env:GITHUB_REF_NAME --draft=false --latest
+          exit $LASTEXITCODE

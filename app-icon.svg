@@ -1,20 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#09090b" />
-  <rect x="24" y="24" width="464" height="464" rx="96" fill="#121215" stroke="#27272a" stroke-width="8" />
-  <!-- Server Rack 1 -->
-  <rect x="96" y="112" width="320" height="72" rx="16" fill="#18181b" stroke="#3b82f6" stroke-width="6" />
-  <circle cx="144" cy="148" r="10" fill="#22c55e" />
-  <circle cx="176" cy="148" r="10" fill="#3b82f6" />
-  <line x1="232" y1="148" x2="376" y2="148" stroke="#3f3f46" stroke-width="8" stroke-linecap="round" />
-  <!-- Server Rack 2 -->
-  <rect x="96" y="220" width="320" height="72" rx="16" fill="#18181b" stroke="#27272a" stroke-width="6" />
-  <circle cx="144" cy="256" r="10" fill="#22c55e" />
-  <circle cx="176" cy="256" r="10" fill="#71717a" />
-  <line x1="232" y1="256" x2="376" y2="256" stroke="#3f3f46" stroke-width="8" stroke-linecap="round" />
-  <!-- Server Rack 3 -->
-  <rect x="96" y="328" width="320" height="72" rx="16" fill="#18181b" stroke="#27272a" stroke-width="6" />
-  <circle cx="144" cy="364" r="10" fill="#22c55e" />
-  <circle cx="176" cy="364" r="10" fill="#71717a" />
-  <line x1="232" y1="364" x2="376" y2="364" stroke="#3f3f46" stroke-width="8" stroke-linecap="round" />
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#292840"/><stop offset="1" stop-color="#131622"/></linearGradient>
+    <linearGradient id="lavender" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e0d5ff"/><stop offset="1" stop-color="#a48cf4"/></linearGradient>
+  </defs>
+  <rect x="12" y="12" width="488" height="488" rx="120" fill="url(#plate)" stroke="#514765" stroke-width="4"/>
+  <path d="M110 125 181 165V284c0 12 6 22 17 28l58 34v82l-112-65c-21-12-34-34-34-58Z" fill="#a892f3"/>
+  <path d="M402 125 331 165V284c0 12-6 22-17 28l-58 34v82l112-65c21-12 34-34 34-58Z" fill="#7964cb"/>
+  <path d="m110 125 71-41 75 43-75 38Z" fill="url(#lavender)"/>
+  <path d="m402 125-71-41-75 43 75 38Z" fill="#d2c2ff"/>
+  <path d="m181 284 75 44 75-44-75-43Z" fill="#e1d7ff"/>
+  <path d="m256 328 75-44v16l-75 46-75-46v-16Z" fill="#b09af8"/>
 </svg>
-
