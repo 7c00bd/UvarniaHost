@@ -27,6 +27,7 @@ pub fn run() {
             commands::process::start_server,
             commands::process::send_server_command,
             commands::process::stop_server,
+            commands::process::stop_server_and_wait,
             commands::process::kill_server,
             commands::process::ensure_java_runtime,
             commands::process::install_server,

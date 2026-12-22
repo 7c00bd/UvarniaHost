@@ -31,6 +31,7 @@ interface ServerContextType {
   deleteServer: (id: string) => Promise<void>;
   startServer: (id: string) => Promise<void>;
   stopServer: (id: string) => Promise<void>;
+  restartServer: (id: string) => Promise<void>;
   forceStopServer: (id: string) => Promise<void>;
   reinstallServer: (id: string) => Promise<void>;
   sendServerCommand: (id: string, command: string) => Promise<void>;
@@ -42,6 +43,9 @@ const ServerContext = createContext<ServerContextType | undefined>(undefined);
 export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [initialized, setInitialized] = useState(false);
   const [servers, setServers] = useState<ServerInstance[]>([]);
+  const serversRef = useRef(servers);
+  serversRef.current = servers;
+  const restartRequests = useRef(new Map<string, symbol>());
   const [activeServerId, setActiveServerId] = useState<string | null>(null);
   const [logs, setLogs] = useState<Record<string, LogEntry[]>>({});
 
@@ -93,6 +97,10 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // 3. Listen to server state transitions from backend
     const unlistenStatus = listen<[string, ServerStatus]>("server-status-changed", (event) => {
       const [id, newStatus] = event.payload;
+      if (restartRequests.current.has(id)) {
+        if (newStatus === "stopped" || newStatus === "crashed") return;
+        if (newStatus === "starting") restartRequests.current.delete(id);
+      }
       setServers((prev) =>
         prev.map((s) => s.id !== id || (newStatus === "running" && s.status !== "starting")
           ? s
@@ -228,6 +236,7 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteServer = async (id: string) => {
+    restartRequests.current.delete(id);
     try {
       await invoke("delete_server_profile", { serverId: id });
       setServers((prev) => {
@@ -251,8 +260,9 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const startServer = async (id: string) => {
-    const target = servers.find((s) => s.id === id);
+  const startServer = async (id: string, restartToken?: symbol) => {
+    if (restartRequests.current.get(id) !== restartToken) return;
+    const target = serversRef.current.find((s) => s.id === id);
     if (!target) return;
 
     // Set status to STARTING (orange indicator)
@@ -282,6 +292,7 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const stopServer = async (id: string) => {
+    restartRequests.current.delete(id);
     setServers((prev) =>
       prev.map((s) => (s.id === id ? { ...s, status: "stopping" } : s))
     );
@@ -292,7 +303,31 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const restartServer = async (id: string) => {
+    if (restartRequests.current.has(id) || serversRef.current.find(server => server.id === id)?.status !== "running") return;
+    const request = Symbol(id);
+    restartRequests.current.set(id, request);
+    setServers(previous => previous.map(server =>
+      server.id === id ? { ...server, status: "stopping" } : server
+    ));
+    try {
+      await invoke("stop_server_and_wait", { serverId: id });
+      if (restartRequests.current.get(id) === request) {
+        await startServer(id, request);
+      }
+    } catch (error) {
+      if (restartRequests.current.get(id) === request) {
+        console.error("Restart failed", error);
+        const entry: LogEntry = { server_id: id, level: "ERROR", message: String(error), timestamp: Date.now() };
+        setLogs(previous => ({ ...previous, [id]: [...(previous[id] || []).slice(-1000), entry] }));
+      }
+    } finally {
+      if (restartRequests.current.get(id) === request) restartRequests.current.delete(id);
+    }
+  };
+
   const forceStopServer = async (id: string) => {
+    restartRequests.current.delete(id);
     setServers((prev) =>
       prev.map((s) => (s.id === id ? { ...s, status: "stopping" } : s))
     );
@@ -332,6 +367,7 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteServer,
         startServer,
         stopServer,
+        restartServer,
         forceStopServer,
         reinstallServer,
         sendServerCommand,

@@ -35,6 +35,7 @@ const MainContent: React.FC = () => {
     deleteServer,
     startServer,
     stopServer,
+    restartServer,
     forceStopServer,
     sendServerCommand,
     clearLogs,
@@ -99,10 +100,7 @@ const MainContent: React.FC = () => {
               onStart={() => startServer(activeServer.id)}
               onStop={() => stopServer(activeServer.id)}
               onForceStop={() => forceStopServer(activeServer.id)}
-              onRestart={async () => {
-                await stopServer(activeServer.id);
-                setTimeout(() => startServer(activeServer.id), 1500);
-              }}
+              onRestart={() => restartServer(activeServer.id)}
               onDelete={async () => {
                 await deleteServer(activeServer.id);
                 setPage("servers");

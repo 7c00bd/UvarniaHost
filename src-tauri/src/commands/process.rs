@@ -57,6 +57,14 @@ pub async fn stop_server(
 }
 
 #[command]
+pub async fn stop_server_and_wait(
+    state: State<'_, Arc<ProcessManager>>,
+    server_id: String,
+) -> Result<(), String> {
+    state.stop_server_and_wait(&server_id).await
+}
+
+#[command]
 pub async fn kill_server(
     state: State<'_, Arc<ProcessManager>>,
     server_id: String,

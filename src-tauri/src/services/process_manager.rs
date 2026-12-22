@@ -1,12 +1,13 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::Duration;
+use sysinfo::System;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::Mutex;
-use serde::{Deserialize, Serialize};
-use sysinfo::System;
+use tokio::sync::{watch, Mutex};
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct LogMessage {
@@ -29,6 +30,7 @@ pub enum ServerStatus {
 struct ManagedInstance {
     stdin: ChildStdin,
     pid: u32,
+    exited: watch::Receiver<bool>,
 }
 
 pub struct ProcessManager {
@@ -89,7 +91,9 @@ impl ProcessManager {
         Self::kill_orphaned_server_processes(&server_id);
 
         // 2. Clear stale session.lock if left over
-        let lock_path = std::path::Path::new(&server_dir).join("world").join("session.lock");
+        let lock_path = std::path::Path::new(&server_dir)
+            .join("world")
+            .join("session.lock");
         if lock_path.exists() {
             let _ = std::fs::remove_file(lock_path);
         }
@@ -127,10 +131,16 @@ impl ProcessManager {
                     let mut force = false;
                     let mut erase = false;
                     for (_, v) in flags {
-                        if v.get("force_upgrade").and_then(|b| b.as_bool()).unwrap_or(false) {
+                        if v.get("force_upgrade")
+                            .and_then(|b| b.as_bool())
+                            .unwrap_or(false)
+                        {
                             force = true;
                         }
-                        if v.get("erase_cache").and_then(|b| b.as_bool()).unwrap_or(false) {
+                        if v.get("erase_cache")
+                            .and_then(|b| b.as_bool())
+                            .unwrap_or(false)
+                        {
                             erase = true;
                         }
                     }
@@ -158,11 +168,16 @@ impl ProcessManager {
         let stdout = child.stdout.take().ok_or("Failed to bind stdout")?;
         let stderr = child.stderr.take().ok_or("Failed to bind stderr")?;
 
-        instances.insert(server_id.clone(), ManagedInstance { stdin, pid });
+        let (exit_sender, exited) = watch::channel(false);
+        instances.insert(server_id.clone(), ManagedInstance { stdin, pid, exited });
+        let _ = app.emit(
+            "server-status-changed",
+            (server_id.clone(), ServerStatus::Starting),
+        );
 
         let app_handle_out = app.clone();
         let sid_out = server_id.clone();
-        tokio::spawn(async move {
+        let stdout_task = tokio::spawn(async move {
             let mut reader = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = reader.next_line().await {
                 let level = if line.contains("WARN") {
@@ -182,17 +197,21 @@ impl ProcessManager {
                 let _ = app_handle_out.emit("server-log", &log);
 
                 // Detect when Minecraft finishes startup and is ready for players
-                if line.contains("Done (") 
-                    || line.contains("For help, type \"help\"") 
-                    || line.contains("Server started.") {
-                    let _ = app_handle_out.emit("server-status-changed", (sid_out.clone(), ServerStatus::Running));
+                if line.contains("Done (")
+                    || line.contains("For help, type \"help\"")
+                    || line.contains("Server started.")
+                {
+                    let _ = app_handle_out.emit(
+                        "server-status-changed",
+                        (sid_out.clone(), ServerStatus::Running),
+                    );
                 }
             }
         });
 
         let app_handle_err = app.clone();
         let sid_err = server_id.clone();
-        tokio::spawn(async move {
+        let stderr_task = tokio::spawn(async move {
             let mut reader = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = reader.next_line().await {
                 let log = LogMessage {
@@ -211,15 +230,33 @@ impl ProcessManager {
 
         tokio::spawn(async move {
             let status = child.wait().await;
+            // Drain the old process's logs before a new process can be started.
+            // A descendant retaining a pipe must not hold up the restart indefinitely.
+            async fn finish_reader(mut task: tokio::task::JoinHandle<()>) {
+                if tokio::time::timeout(Duration::from_secs(2), &mut task)
+                    .await
+                    .is_err()
+                {
+                    task.abort();
+                    let _ = task.await;
+                }
+            }
+            tokio::join!(finish_reader(stdout_task), finish_reader(stderr_task));
+
             let mut lock = instances_cleanup.lock().await;
-            lock.remove(&sid_exit);
-
-            let exit_status = match status {
-                Ok(s) if s.success() => ServerStatus::Stopped,
-                _ => ServerStatus::Crashed,
-            };
-
-            let _ = app_handle_exit.emit("server-status-changed", (sid_exit, exit_status));
+            // A delayed exit from a forcibly stopped process must never remove its replacement.
+            if lock
+                .get(&sid_exit)
+                .is_some_and(|instance| instance.pid == pid)
+            {
+                lock.remove(&sid_exit);
+                let exit_status = match status {
+                    Ok(s) if s.success() => ServerStatus::Stopped,
+                    _ => ServerStatus::Crashed,
+                };
+                let _ = app_handle_exit.emit("server-status-changed", (sid_exit, exit_status));
+            }
+            let _ = exit_sender.send(true);
         });
 
         Ok(pid)
@@ -236,6 +273,10 @@ impl ProcessManager {
             .get_mut(server_id)
             .ok_or_else(|| "Server is not running".to_string())?;
 
+        Self::write_command(instance, command).await
+    }
+
+    async fn write_command(instance: &mut ManagedInstance, command: &str) -> Result<(), String> {
         let formatted = format!("{}\n", command.trim());
         instance
             .stdin
@@ -253,6 +294,34 @@ impl ProcessManager {
 
     pub async fn stop_server(&self, server_id: &str) -> Result<(), String> {
         self.send_command(server_id, "stop").await
+    }
+
+    pub async fn stop_server_and_wait(&self, server_id: &str) -> Result<(), String> {
+        let mut exited = {
+            let mut instances = self.instances.lock().await;
+            let Some(instance) = instances.get_mut(server_id) else {
+                return Ok(());
+            };
+            let receiver = instance.exited.clone();
+            // The input pipe can close during shutdown. Even in that case, wait
+            // for the process to actually exit before allowing another start.
+            if let Err(error) = Self::write_command(instance, "stop").await {
+                eprintln!("Could not send graceful stop to {server_id}: {error}");
+            }
+            receiver
+        };
+
+        tokio::time::timeout(
+            Duration::from_secs(120),
+            exited.wait_for(|finished| *finished),
+        )
+        .await
+        .map_err(|_| {
+            "Restart cancelled: the server did not finish shutting down within 120 seconds"
+                .to_string()
+        })?
+        .map_err(|_| "Could not confirm that the server process exited".to_string())?;
+        Ok(())
     }
 
     pub async fn kill_server(&self, server_id: &str) -> Result<(), String> {
@@ -276,5 +345,63 @@ impl ProcessManager {
         // Terminate any remaining zombie process by marker
         Self::kill_orphaned_server_processes(server_id);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[tokio::test]
+    async fn restart_waits_for_a_slow_graceful_shutdown() {
+        #[cfg(windows)]
+        let mut command = {
+            let mut command = Command::new("powershell.exe");
+            command.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$null = [Console]::ReadLine(); Start-Sleep -Milliseconds 1800",
+            ]);
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = Command::new("sh");
+            command.args(["-c", "read -r line; sleep 1.8"]);
+            command
+        };
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("start simulated server");
+        let pid = child.id().unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let (notify_exit, exited) = watch::channel(false);
+        let manager = ProcessManager::new();
+        manager
+            .instances
+            .lock()
+            .await
+            .insert("slow-server".into(), ManagedInstance { stdin, pid, exited });
+
+        let instances = Arc::clone(&manager.instances);
+        tokio::spawn(async move {
+            assert!(child.wait().await.unwrap().success());
+            instances.lock().await.remove("slow-server");
+            notify_exit.send(true).unwrap();
+        });
+
+        let started = Instant::now();
+        manager.stop_server_and_wait("slow-server").await.unwrap();
+        assert!(
+            started.elapsed() >= Duration::from_millis(1700),
+            "restart proceeded before the simulated save completed"
+        );
+        assert!(manager.get_instance_pid("slow-server").await.is_none());
     }
 }
